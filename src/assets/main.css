@@ -1,0 +1,264 @@
+@import './base.css';
+
+#app {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* ============================================================
+   全局滚动条
+   ============================================================ */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--el-border-color) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--app-radius-full);
+  background-color: var(--el-border-color);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--el-text-color-placeholder);
+  background-clip: content-box;
+}
+
+/* ============================================================
+   通用页面结构
+   ============================================================ */
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.2px;
+  color: var(--el-text-color-primary);
+}
+
+.page-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 4px;
+  height: 18px;
+  border-radius: var(--app-radius-full);
+  background: linear-gradient(180deg, var(--el-color-primary), var(--el-color-primary-light-3));
+}
+
+.page-subtitle {
+  margin: -8px 0 18px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+/* ============================================================
+   Element Plus 视觉微调
+   ============================================================ */
+
+/* 卡片：统一的圆角、轻描边与柔和投影 */
+.el-card {
+  --el-card-border-color: var(--el-border-color-lighter);
+  --el-card-border-radius: var(--app-radius-lg);
+  --el-card-padding: 20px;
+
+  border-radius: var(--app-radius-lg);
+  box-shadow: var(--app-shadow-card);
+  transition:
+    box-shadow var(--app-transition),
+    border-color var(--app-transition),
+    transform var(--app-transition);
+}
+
+.el-card.is-hover-shadow:hover {
+  box-shadow: var(--app-shadow-hover);
+  transform: translateY(-1px);
+}
+
+.el-card__header {
+  padding: 16px 20px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+/* 表格：表头更克制，选中行使用主题色浅底 */
+.el-table {
+  --el-table-header-bg-color: var(--el-fill-color-light);
+  --el-table-header-text-color: var(--el-text-color-primary);
+  --el-table-border-color: var(--el-border-color-lighter);
+  --el-table-row-hover-bg-color: color-mix(in srgb, var(--el-color-primary) 6%, transparent);
+
+  font-size: 14px;
+}
+
+.el-table th.el-table__cell {
+  font-weight: 600;
+}
+
+.el-table--border {
+  border-radius: var(--app-radius);
+  overflow: hidden;
+}
+
+/* 按钮 */
+.el-button {
+  font-weight: 500;
+  transition:
+    color var(--app-transition),
+    background-color var(--app-transition),
+    border-color var(--app-transition),
+    box-shadow var(--app-transition);
+}
+
+.el-button.is-link {
+  padding: 0 4px;
+}
+
+/* 输入 / 选择器聚焦时的高亮更柔和 */
+.el-input__wrapper,
+.el-textarea__inner,
+.el-select__wrapper {
+  transition:
+    box-shadow var(--app-transition),
+    border-color var(--app-transition);
+}
+
+/* 下拉菜单 */
+.el-popper.is-light {
+  border-radius: var(--app-radius);
+}
+
+.el-dropdown-menu {
+  padding: 6px;
+}
+
+.el-dropdown-menu__item {
+  padding: 8px 12px;
+  border-radius: var(--app-radius-sm);
+}
+
+/* 弹窗 */
+.el-dialog {
+  --el-dialog-border-radius: var(--app-radius-lg);
+  --el-dialog-padding-primary: 24px;
+
+  border-radius: var(--app-radius-lg);
+  box-shadow: var(--app-shadow-float);
+}
+
+.el-dialog__header {
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.el-dialog__title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.el-message-box {
+  --el-messagebox-border-radius: var(--el-border-radius-base);
+}
+
+/* 标签 */
+.el-tag {
+  --el-tag-border-radius: var(--app-radius-sm);
+
+  font-weight: 500;
+}
+
+/* 分页 */
+.el-pagination .el-pager li {
+  border-radius: var(--app-radius-sm);
+}
+
+/* 表单标签 */
+.el-form-item__label {
+  font-weight: 500;
+  color: var(--el-text-color-regular);
+}
+
+/* ============================================================
+   侧边导航（垂直菜单）
+   ============================================================ */
+.el-menu {
+  border-right: none;
+}
+
+.el-menu:not(.el-menu--horizontal) .el-menu-item,
+.el-menu:not(.el-menu--horizontal) .el-sub-menu__title {
+  height: 42px;
+  line-height: 42px;
+  margin: 2px 10px;
+  border-radius: var(--app-radius-sm);
+  transition:
+    background-color var(--app-transition),
+    color var(--app-transition);
+}
+
+.el-menu:not(.el-menu--horizontal) .el-menu-item:hover,
+.el-menu:not(.el-menu--horizontal) .el-sub-menu__title:hover {
+  background-color: var(--el-fill-color-light);
+}
+
+.el-menu:not(.el-menu--horizontal) .el-menu-item.is-active {
+  font-weight: 600;
+  background-color: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
+
+/* 折叠态：图标居中，去掉左右外边距 */
+.el-menu--collapse .el-menu-item,
+.el-menu--collapse .el-sub-menu__title {
+  margin: 2px 8px;
+  padding: 0 !important;
+  justify-content: center;
+}
+
+/* 菜单项折叠后由 tooltip 包裹一层 trigger，需同步清除其内边距并居中，
+   否则图标会被基础 padding 推偏，与子菜单图标不在同一中轴线上 */
+.el-menu--collapse .el-menu-item .el-menu-tooltip__trigger {
+  padding: 0;
+  justify-content: center;
+}
+
+.el-menu--collapse .el-menu-item .el-icon,
+.el-menu--collapse .el-sub-menu__title .el-icon {
+  margin: 0;
+}
+
+/* 顶部横向菜单 */
+.el-menu--horizontal {
+  border-bottom: none;
+}
+
+.el-menu--horizontal > .el-menu-item,
+.el-menu--horizontal > .el-sub-menu .el-sub-menu__title {
+  border-bottom: none;
+}
+
+/* ============================================================
+   响应式
+   ============================================================ */
+@media (max-width: 768px) {
+  :root {
+    --app-content-padding: 16px;
+  }
+
+  .page-title {
+    font-size: 18px;
+  }
+}
