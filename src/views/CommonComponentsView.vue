@@ -63,7 +63,12 @@ const confirmAction = () => {
     <el-card class="demo-card" shadow="never">
       <template #header>AppStatusTag · 状态标签</template>
       <div class="demo-row">
-        <AppStatusTag v-for="option in statusOptions" :key="String(option.value)" :value="option.value" :options="statusOptions" />
+        <AppStatusTag
+          v-for="option in statusOptions"
+          :key="String(option.value)"
+          :value="option.value"
+          :options="statusOptions"
+        />
         <AppStatusTag value="unknown" :options="statusOptions" />
       </div>
     </el-card>
