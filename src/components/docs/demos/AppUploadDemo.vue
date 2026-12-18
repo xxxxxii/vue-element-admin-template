@@ -30,12 +30,7 @@ const simulateUpload: UploadRequestHandler = ({ file, onProgress }) =>
 </script>
 
 <template>
-  <AppUpload
-    v-model="files"
-    action="/demo-upload"
-    :http-request="simulateUpload"
-    :limit="3"
-  >
+  <AppUpload v-model="files" action="/demo-upload" :http-request="simulateUpload" :limit="3">
     <el-button type="primary">选择文件</el-button>
     <template #tip>本地模拟上传以展示进度，不会向服务器发送文件。</template>
   </AppUpload>

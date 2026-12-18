@@ -235,6 +235,10 @@
   justify-content: center;
 }
 
+.el-menu--collapse .sidebar-item__label {
+  display: none !important;
+}
+
 .el-menu--collapse .el-menu-item .el-icon,
 .el-menu--collapse .el-sub-menu__title .el-icon {
   margin: 0;

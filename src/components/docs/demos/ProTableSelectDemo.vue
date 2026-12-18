@@ -2,7 +2,13 @@
 import { ref } from 'vue'
 
 import ProTableSelect from '@/components/pro/ProTableSelect.vue'
-import type { ProOptionValue, ProRecord, ProRemoteQuery, ProSelectOption, ProTableColumn } from '@/components/pro/types'
+import type {
+  ProOptionValue,
+  ProRecord,
+  ProRemoteQuery,
+  ProSelectOption,
+  ProTableColumn,
+} from '@/components/pro/types'
 
 const users: ProRecord[] = [
   { id: 1, name: '张三', email: 'zhangsan@example.com' },
@@ -21,9 +27,7 @@ const columns: ProTableColumn[] = [
 const initialOptions: ProSelectOption[] = [{ label: '张三', value: 1 }]
 
 const request = async ({ keyword, page, pageSize }: ProRemoteQuery) => {
-  const filtered = users.filter((user) =>
-    String(user.name).includes(keyword.trim()),
-  )
+  const filtered = users.filter((user) => String(user.name).includes(keyword.trim()))
   const start = (page - 1) * pageSize
   return { list: filtered.slice(start, start + pageSize), total: filtered.length }
 }

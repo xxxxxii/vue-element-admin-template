@@ -16,12 +16,7 @@ const reset = () => {
 </script>
 
 <template>
-  <AppSearchBar
-    v-model="keyword"
-    placeholder="输入关键词后搜索"
-    @search="search"
-    @reset="reset"
-  />
+  <AppSearchBar v-model="keyword" placeholder="输入关键词后搜索" @search="search" @reset="reset" />
   <p class="demo-result">当前搜索条件：{{ appliedKeyword || '无' }}</p>
 </template>
 

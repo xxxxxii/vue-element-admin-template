@@ -7,7 +7,9 @@ import 'md-editor-v3/lib/preview.css'
 import { documentationFiles } from '@/utils/documentation'
 
 const demoComponents: Record<string, Component> = {
-  'app-search-bar': defineAsyncComponent(() => import('@/components/docs/demos/AppSearchBarDemo.vue')),
+  'app-search-bar': defineAsyncComponent(
+    () => import('@/components/docs/demos/AppSearchBarDemo.vue'),
+  ),
   'app-confirm-button': defineAsyncComponent(
     () => import('@/components/docs/demos/AppConfirmButtonDemo.vue'),
   ),
@@ -35,8 +37,7 @@ const sections = computed(() => {
   if (!content) return []
 
   const result: Array<
-    | { type: 'markdown'; key: string; content: string }
-    | { type: 'demo'; key: string; demo: string }
+    { type: 'markdown'; key: string; content: string } | { type: 'demo'; key: string; demo: string }
   > = []
   const marker = /^<!-- live-demo:([a-z0-9-]+) -->[ \t]*$/gm
   let lastIndex = 0
@@ -71,10 +72,7 @@ const sections = computed(() => {
       />
       <div v-else class="document-demo">
         <div class="document-demo__label">交互预览</div>
-        <component
-          :is="demoComponents[section.demo]"
-          v-if="demoComponents[section.demo]"
-        />
+        <component :is="demoComponents[section.demo]" v-if="demoComponents[section.demo]" />
         <el-alert
           v-else
           :title="`未注册文档示例：${section.demo}`"
