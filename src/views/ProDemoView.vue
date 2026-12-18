@@ -91,6 +91,12 @@ const basicForm = reactive<ProRecord>({
   roles: ["访客"],
   status: 1,
 });
+const adaptiveForm = reactive<ProRecord>({
+  name: "",
+  email: "",
+  roles: ["访客"],
+  status: 1,
+});
 
 const collapseFormSchema: FormSchema[] = [
   {
@@ -613,7 +619,7 @@ const initialUserRows: ProSelectOption[] = [
       <ProForm
         ref="collapseFormRef"
         :schema="collapseFormSchema2"
-        :model-value="collapseForm"
+        :model-value="adaptiveForm"
         inline
       >
         <template #item-keyword="{ model }">

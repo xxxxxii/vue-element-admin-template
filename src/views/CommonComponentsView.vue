@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { defineAsyncComponent, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type {
   FormInstance,
@@ -15,7 +15,10 @@ import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppSearchBar from '@/components/AppSearchBar.vue'
 import AppStatusTag from '@/components/AppStatusTag.vue'
 import AppUpload from '@/components/AppUpload.vue'
-import DinertFilePreview from '@/components/pro/file-preview'
+
+const DinertFilePreview = defineAsyncComponent(
+  () => import('@/components/pro/file-preview'),
+)
 
 const keyword = ref('')
 const appliedKeyword = ref('')
@@ -201,7 +204,9 @@ const clearPreviewFile = () => {
           :limit="1"
           :on-change="handlePreviewFileChange"
           :on-remove="clearPreviewFile"
-        />
+        >
+          <el-button>选择文件</el-button>
+        </el-upload>
         <el-button
           type="primary"
           :disabled="!previewFile"
@@ -211,6 +216,7 @@ const clearPreviewFile = () => {
         </el-button>
       </div>
       <DinertFilePreview
+        v-if="previewVisible"
         v-model="previewVisible"
         :file="previewFile"
         :file-name="previewFile?.name"
