@@ -10,8 +10,9 @@ import {
   ElRadioGroup,
   ElCheckboxGroup,
 } from "element-plus";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import type { Component } from "vue";
+import AppUpload from "../AppUpload.vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from "vue";
+import type { Component, CSSProperties } from "vue";
 import type { FormInstance, FormRules } from "element-plus";
 import { ArrowDown, ArrowUp } from "@element-plus/icons-vue";
 import type { FormComponent, FormSchema, ProRecord } from "./types";
@@ -21,6 +22,7 @@ const props = withDefaults(
     schema: FormSchema[];
     rules?: FormRules;
     inline?: boolean;
+    showLabel?: boolean;
     labelWidth?: string | number;
     labelPosition?: "left" | "right" | "top";
     disabled?: boolean;
@@ -29,19 +31,35 @@ const props = withDefaults(
     collapsible?: boolean;
     /** 是否默认折叠 */
     defaultCollapsed?: boolean;
+    /** 下拉/日期弹层是否挂载到 body，全屏时需关闭 */
+    teleported?: boolean;
   }>(),
   {
     inline: false,
+    showLabel: true,
     labelWidth: "auto",
     disabled: false,
     gutter: 16,
     collapsible: false,
     defaultCollapsed: true,
+    teleported: true,
   },
 );
 
+const emit = defineEmits<{
+  (event: "overflow-change", value: boolean): void;
+}>();
+
 // 表单数据由父组件通过 v-model 传入，直接修改对象字段（共享引用）
 const model = defineModel<ProRecord>({ required: true });
+const slots = useSlots();
+const initialRangeValues = new Map<string, unknown>();
+
+props.schema.forEach((item) => {
+  item.rangeKey?.forEach((key) => {
+    if (!initialRangeValues.has(key)) initialRangeValues.set(key, model.value[key]);
+  });
+});
 
 const formRef = ref<FormInstance>();
 
@@ -55,6 +73,69 @@ const componentMap: Record<FormComponent, Component> = {
   number: ElInputNumber,
   radio: ElRadioGroup,
   checkbox: ElCheckboxGroup,
+  upload: AppUpload,
+};
+
+const supportsTeleport = (component: FormComponent) =>
+  component === "select" || component === "date-picker";
+
+const getModelValue = (item: FormSchema) => {
+  if (!item.rangeKey || item.component !== "date-picker") return model.value[item.prop];
+  return item.rangeKey.map((key) => model.value[key] ?? null);
+};
+
+const setModelValue = (item: FormSchema, value: unknown) => {
+  if (!item.rangeKey || item.component !== "date-picker") {
+    model.value[item.prop] = value;
+    return;
+  }
+  const [startKey, endKey] = item.rangeKey;
+  const range = Array.isArray(value) ? value : [];
+  model.value[startKey] = range[0] ?? null;
+  model.value[endKey] = range[1] ?? null;
+};
+
+const getFormItemProp = (item: FormSchema) =>
+  item.rangeKey && item.component === "date-picker" ? item.rangeKey[0] : item.prop;
+
+const hasComponentWidth = (item: FormSchema) => {
+  const style = item.componentProps?.style;
+  return (
+    typeof style === "object" &&
+    style !== null &&
+    !Array.isArray(style) &&
+    "width" in style &&
+    style.width !== undefined
+  );
+};
+
+const getInlineItemStyle = (item: FormSchema): CSSProperties | undefined => {
+  if (hasComponentWidth(item)) {
+    return {
+      flex: "0 0 auto",
+      "--pro-form-inline-span-basis": "max-content",
+    };
+  }
+  const configuredSpan = item.span ?? item.componentProps?.span;
+  const span = configuredSpan ?? 6;
+  if (typeof span !== "number" || !Number.isFinite(span) || span <= 0 || span > 24) {
+    return undefined;
+  }
+  const percent = (span / 24) * 100;
+  const gap = ((24 - span) / 24) * 16;
+  return {
+    flex: `0 0 calc(${percent}% - ${gap}px)`,
+    "--pro-form-inline-span-basis": `calc(${percent}cqw - ${gap}px)`,
+  };
+};
+
+const getComponentProps = (item: FormSchema) => {
+  const componentProps = { ...item.componentProps };
+  delete componentProps.span;
+  if (item.rangeKey && item.component === "date-picker") {
+    componentProps.type ??= "daterange";
+  }
+  return componentProps;
 };
 
 const isVisible = (item: FormSchema) => {
@@ -69,9 +150,7 @@ const fieldsRowHeight = ref(0);
 const hiddenItemIndexes = ref<number[]>([]);
 
 const visibleSchema = computed(() => props.schema.filter(isVisible));
-const collapseEnabled = computed(
-  () => props.inline && props.collapsible && hasOverflow.value,
-);
+const collapseEnabled = computed(() => props.inline && props.collapsible && hasOverflow.value);
 
 let measureFrame = 0;
 let lastWidth = 0;
@@ -125,6 +204,8 @@ const toggleCollapsed = () => {
 
 watch(visibleSchema, () => nextTick(scheduleMeasure));
 
+watch(hasOverflow, (value) => emit("overflow-change", value), { immediate: true });
+
 onMounted(() => {
   window.addEventListener("resize", scheduleMeasure);
   nextTick(() => {
@@ -159,6 +240,12 @@ const validate = async (): Promise<boolean> => {
 
 const resetFields = () => {
   formRef.value?.resetFields();
+  props.schema.forEach((item) => {
+    if (!item.rangeKey) return;
+    item.rangeKey.forEach((key) => {
+      model.value[key] = initialRangeValues.get(key);
+    });
+  });
 };
 
 const clearValidate = (fields?: string | string[]) => {
@@ -181,6 +268,11 @@ defineExpose({
 <template>
   <el-form
     ref="formRef"
+    class="pro-form"
+    :class="{
+      'is-inline': inline,
+      'has-hidden-labels': !showLabel,
+    }"
     :model="model"
     :rules="rules"
     :inline="inline"
@@ -191,11 +283,27 @@ defineExpose({
     <!-- 普通模式：栅格布局 -->
     <el-row v-if="!inline" :gutter="gutter">
       <el-col v-for="item in visibleSchema" :key="item.prop" :span="item.span ?? 24">
-        <el-form-item :label="item.label" :prop="item.prop" v-bind="item.formItemProps">
+        <el-form-item
+          :label="showLabel ? item.label : ''"
+          :label-width="showLabel ? undefined : '0px'"
+          :prop="getFormItemProp(item)"
+          v-bind="item.formItemProps"
+        >
+          <template v-if="slots[`item-${item.prop}`]">
+            <slot
+              :name="`item-${item.prop}`"
+              :value="getModelValue(item)"
+              :model="model"
+              :item="item"
+            />
+          </template>
           <component
+            v-else
             :is="componentMap[item.component]"
-            v-model="model[item.prop]"
-            v-bind="item.componentProps"
+            :model-value="getModelValue(item)"
+            v-bind="getComponentProps(item)"
+            :teleported="supportsTeleport(item.component) ? teleported : undefined"
+            @update:model-value="setModelValue(item, $event)"
           >
             <template v-if="item.options" #default>
               <template v-if="item.component === 'select'">
@@ -231,7 +339,9 @@ defineExpose({
       <div
         ref="fieldsRef"
         class="pro-form__fields"
-        :class="{ 'is-collapsed': collapseEnabled && collapsed }"
+        :class="{
+          'is-collapsed': collapseEnabled && collapsed,
+        }"
         :style="
           collapseEnabled && collapsed && fieldsRowHeight > 0
             ? { maxHeight: `${fieldsRowHeight}px` }
@@ -244,15 +354,29 @@ defineExpose({
           :class="{
             'is-collapsed-hidden':
               collapseEnabled && collapsed && hiddenItemIndexes.includes(index),
+            'has-component-width': hasComponentWidth(item),
           }"
-          :label="item.label"
-          :prop="item.prop"
+          :label="showLabel ? item.label : ''"
+          :label-width="showLabel ? undefined : '0px'"
+          :prop="getFormItemProp(item)"
+          :style="getInlineItemStyle(item)"
           v-bind="item.formItemProps"
         >
+          <template v-if="slots[`item-${item.prop}`]">
+            <slot
+              :name="`item-${item.prop}`"
+              :value="getModelValue(item)"
+              :model="model"
+              :item="item"
+            />
+          </template>
           <component
+            v-else
             :is="componentMap[item.component]"
-            v-model="model[item.prop]"
-            v-bind="item.componentProps"
+            :model-value="getModelValue(item)"
+            v-bind="getComponentProps(item)"
+            :teleported="supportsTeleport(item.component) ? teleported : undefined"
+            @update:model-value="setModelValue(item, $event)"
           >
             <template v-if="item.options" #default>
               <template v-if="item.component === 'select'">
@@ -296,12 +420,37 @@ defineExpose({
 </template>
 
 <style scoped>
+.pro-form:not(.is-inline) :deep(.el-row) {
+  row-gap: 16px;
+}
+
+.pro-form:not(.is-inline) :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+
+.pro-form.is-inline {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  min-width: 0;
+}
+
+.pro-form.is-inline :deep(.el-form-item) {
+  margin: 0;
+}
+
 .pro-form__fields {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
   gap: 12px 16px;
   min-width: 0;
+}
+
+.pro-form__fields {
+  container-name: pro-form-fields;
+  container-type: inline-size;
 }
 
 .pro-form__fields.is-collapsed {
@@ -314,6 +463,36 @@ defineExpose({
 
 .pro-form__fields :deep(.el-form-item) {
   margin: 0;
+  min-width: 0;
+}
+
+.pro-form__fields :deep(.el-form-item__content) {
+  flex: 1;
+  min-width: 0;
+}
+
+.pro-form__fields :deep(.el-form-item__content > .el-input),
+.pro-form__fields :deep(.el-form-item__content > .el-select),
+.pro-form__fields :deep(.el-form-item__content > .el-date-editor),
+.pro-form__fields :deep(.el-form-item__content > .el-input-number) {
+  width: 100%;
+  min-width: 0;
+}
+
+.pro-form.has-hidden-labels :deep(.el-form-item__label) {
+  display: none;
+}
+
+@container pro-form-fields (max-width: 760px) {
+  .pro-form__fields :deep(.el-form-item:not(.has-component-width)) {
+    flex-basis: calc(50% - 8px) !important;
+  }
+}
+
+@container pro-form-fields (max-width: 480px) {
+  .pro-form__fields :deep(.el-form-item:not(.has-component-width)) {
+    flex-basis: 100% !important;
+  }
 }
 
 .pro-form__collapse {

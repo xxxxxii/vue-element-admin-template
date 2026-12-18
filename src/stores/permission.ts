@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { getUserPermissions } from '@/api/permission'
+import { invalidateApiQueries } from '@/query/client'
 
 /** 超级权限：拥有该标识即视为拥有全部权限 */
 export const ALL_PERMISSION = '*:*:*'
@@ -13,6 +14,7 @@ export const usePermissionStore = defineStore('permission', () => {
   /** 拉取当前用户权限码（已拉取过则直接返回，force 可强制刷新） */
   async function fetchPermissions(force = false) {
     if (loaded.value && !force) return codes.value
+    if (force) await invalidateApiQueries('auth')
     const res = await getUserPermissions()
     codes.value = res
     loaded.value = true

@@ -3,6 +3,7 @@ import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import './assets/main.css'
 
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
@@ -11,15 +12,8 @@ import App from './App.vue'
 import router from './router'
 import { setupRouterGuard } from './router/guard'
 import { permission } from './directives/permission'
+import { queryClient } from './query/client'
 import { useSettingsStore } from './stores/settings'
-import { shouldUseMock } from './utils/mock-config'
-
-// 初始化 mock：await 确保在应用挂载前完成注册，
-// 避免刷新后初始导航的请求（如拉取用户信息）在 mock 就绪前发出而被误判为未授权
-if (shouldUseMock()) {
-  const { setupMock } = await import('./mock')
-  setupMock()
-}
 
 const app = createApp(App)
 
@@ -29,6 +23,7 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 }
 
 app.use(createPinia())
+app.use(VueQueryPlugin, { queryClient })
 app.use(router)
 
 // 全局注册按钮权限指令 v-permission

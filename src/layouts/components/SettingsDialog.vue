@@ -149,6 +149,20 @@ const handleReset = () => {
       </div>
     </div>
 
+    <div v-if="settings.layout !== 'top'" class="setting-row">
+      <span class="setting-label">{{ t('settings.showBreadcrumb') }}</span>
+      <div class="setting-content">
+        <el-switch v-model="settings.showBreadcrumb" />
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <span class="setting-label">{{ t('settings.showTagsView') }}</span>
+      <div class="setting-content">
+        <el-switch v-model="settings.showTagsView" />
+      </div>
+    </div>
+
     <!-- 语言 -->
     <div class="setting-row">
       <span class="setting-label">{{ t('settings.language') }}</span>

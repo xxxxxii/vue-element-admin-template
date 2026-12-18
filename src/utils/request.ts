@@ -6,13 +6,26 @@ import axios, {
 } from 'axios'
 import { ElMessage } from 'element-plus'
 
+import {
+  createApiQueryKey,
+  getApiResource,
+  invalidateApiQueries,
+  API_QUERY_STALE_TIME,
+  queryClient,
+} from '@/query/client'
 import { getToken, removeToken } from './auth'
+import { shouldUseMock } from './mock-config'
 
 /** 后端统一响应结构 */
 export interface ApiResult<T = unknown> {
   code: number
   message: string
   data: T
+}
+
+export interface RequestOptions {
+  /** 忽略新鲜缓存，重新请求 */
+  force?: boolean
 }
 
 /** 统一的 axios 实例 */
@@ -27,6 +40,10 @@ service.interceptors.request.use(
     const token = getToken()
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
+    }
+    if (import.meta.env.DEV && shouldUseMock()) {
+      config.baseURL = '/api'
+      config.headers['X-Use-Mock'] = 'true'
     }
     return config
   },
@@ -45,6 +62,7 @@ service.interceptors.response.use(
       ElMessage.error(res.message || '请求失败')
       // 401 未授权：清理 token 并跳转登录页（动态引入 router 避免循环依赖）
       if (res.code === 401) {
+        queryClient.clear()
         removeToken()
         import('@/router').then(({ default: r }) => r.push('/login'))
       }
@@ -53,6 +71,7 @@ service.interceptors.response.use(
     return res as unknown as AxiosResponse
   },
   (error) => {
+    if (axios.isCancel(error)) return Promise.reject(error)
     const message = error?.response?.data?.message || error.message || '网络异常，请稍后重试'
     ElMessage.error(message)
     return Promise.reject(error)
@@ -61,10 +80,30 @@ service.interceptors.response.use(
 
 /**
  * 类型化的请求方法：返回已解包的 data。
- * 业务层只关心数据，错误已在拦截器中统一提示。
+ * GET 请求由 TanStack Query 缓存并去重；写请求成功后失效相关资源缓存。
  */
-export function request<T = unknown>(config: AxiosRequestConfig): Promise<T> {
-  return service(config).then((res) => (res as unknown as ApiResult<T>).data)
+export function request<T = unknown>(
+  config: AxiosRequestConfig,
+  options: RequestOptions = {},
+): Promise<T> {
+  const method = (config.method ?? 'get').toLowerCase()
+  const url = config.url ?? ''
+
+  if (method === 'get' && config.responseType !== 'blob') {
+    return queryClient.fetchQuery({
+      queryKey: createApiQueryKey(url, config.params),
+      staleTime: options.force ? 0 : API_QUERY_STALE_TIME,
+      queryFn: async ({ signal }) => {
+        const res = await service({ ...config, signal })
+        return (res as unknown as ApiResult<T>).data
+      },
+    })
+  }
+
+  return service(config).then(async (res) => {
+    if (method !== 'get') await invalidateApiQueries(getApiResource(url))
+    return (res as unknown as ApiResult<T>).data
+  })
 }
 
 export default service

@@ -2,6 +2,7 @@
 import { ArrowDown, CircleClose, Search } from '@element-plus/icons-vue'
 
 import AppLoadingOverlay from '@/components/AppLoadingOverlay.vue'
+import { useSettingsStore } from '@/stores/settings'
 import type {
   ProOptionValue,
   ProRecord,
@@ -12,7 +13,7 @@ import type {
 
 const props = withDefaults(
   defineProps<{
-    modelValue?: ProOptionValue | ProOptionValue[]
+    modelValue?: unknown
     /** 远程请求：入参 { keyword, page, pageSize }，返回 { list, total } */
     request: (query: ProRemoteQuery) => Promise<{ list: ProRecord[]; total: number }>
     /** 表格列（复用 ProTableColumn，支持 slot 自定义单元格 #cell-<prop>） */
@@ -22,6 +23,9 @@ const props = withDefaults(
     /** 用于展示已选文本的字段 */
     labelKey?: string
     multiple?: boolean
+    collapseTags?: boolean
+    /** 多选最大数量 */
+    maxSelectCount?: number
     placeholder?: string
     clearable?: boolean
     disabled?: boolean
@@ -31,6 +35,8 @@ const props = withDefaults(
     debounce?: number
     /** 下拉面板宽度 */
     popoverWidth?: number | string
+    /** 下拉表格最大高度 */
+    tableMaxHeight?: number | string
     /** 回显选项：外部只有 value 时用它兜底展示 label */
     initialOptions?: ProSelectOption[]
   }>(),
@@ -39,15 +45,19 @@ const props = withDefaults(
     rowKey: 'id',
     labelKey: 'name',
     multiple: false,
+    collapseTags: false,
     placeholder: '请选择',
     clearable: true,
     disabled: false,
     pageSize: 5,
     debounce: 300,
     popoverWidth: 520,
+    tableMaxHeight: 240,
     initialOptions: () => [],
   },
 )
+
+const settings = useSettingsStore()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: ProOptionValue | ProOptionValue[] | undefined): void
@@ -68,6 +78,7 @@ const list = ref<ProRecord[]>([])
 const total = ref(0)
 const page = ref(1)
 const keyword = ref('')
+const searchParams = reactive<ProRecord>({})
 const selected = ref<Map<string, SelectedEntry>>(new Map())
 // 打开面板时的选中快照，取消时回滚
 let snapshot: Map<string, SelectedEntry> = new Map()
@@ -75,18 +86,48 @@ let snapshot: Map<string, SelectedEntry> = new Map()
 const keyOfRow = (row: ProRecord) => String(row[props.rowKey])
 const valueOfRow = (row: ProRecord) => row[props.rowKey] as ProOptionValue
 const labelOfRow = (row: ProRecord) => String(row[props.labelKey] ?? valueOfRow(row))
+const isOptionValue = (value: unknown): value is ProOptionValue =>
+  typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
 
 const selectedList = computed(() => [...selected.value.values()])
+const selectionLimitReached = computed(
+  () =>
+    props.multiple &&
+    props.maxSelectCount !== undefined &&
+    selected.value.size >= props.maxSelectCount,
+)
+const visibleSelectedList = computed(() =>
+  props.collapseTags ? selectedList.value.slice(0, 1) : selectedList.value,
+)
+const collapsedSelectedCount = computed(() => selectedList.value.length - visibleSelectedList.value.length)
 const selectedKeys = computed(() => new Set(selected.value.keys()))
 const isSelected = (row: ProRecord) => selectedKeys.value.has(keyOfRow(row))
+const isRowDisabled = (row: ProRecord) => selectionLimitReached.value && !isSelected(row)
 const displayText = computed(() => selectedList.value.map((item) => item.label).join('、'))
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / props.pageSize)))
+
+const syncInitialOptions = (options: ProSelectOption[]) => {
+  const next = new Map(selected.value)
+  let changed = false
+  options.forEach((option) => {
+    const key = String(option.value)
+    labelCache.set(key, option.label)
+    const entry = next.get(key)
+    if (entry && entry.label !== option.label) {
+      next.set(key, { value: entry.value, label: option.label })
+      changed = true
+    }
+  })
+  if (changed) selected.value = next
+}
+
+syncInitialOptions(props.initialOptions)
 
 // 外部 value 变化（含初始值）时同步选中项
 watch(
   () => props.modelValue,
   (val) => {
-    const values = Array.isArray(val) ? val : val === undefined ? [] : [val]
+    const values = Array.isArray(val) ? val.filter(isOptionValue) : isOptionValue(val) ? [val] : []
     const next = new Map<string, SelectedEntry>()
     values.forEach((item) => {
       const key = String(item)
@@ -97,7 +138,7 @@ watch(
   { immediate: true },
 )
 
-props.initialOptions.forEach((opt) => labelCache.set(String(opt.value), opt.label))
+watch(() => props.initialOptions, syncInitialOptions, { deep: true })
 
 const emitValue = () => {
   const values = selectedList.value.map((item) => item.value)
@@ -128,6 +169,7 @@ const fetchList = async () => {
   loading.value = true
   try {
     const res = await props.request({
+      ...searchParams,
       keyword: keyword.value,
       page: page.value,
       pageSize: props.pageSize,
@@ -154,6 +196,18 @@ const handleSearch = () => {
   }, props.debounce)
 }
 
+const submitSearch = () => {
+  if (debounceTimer) clearTimeout(debounceTimer)
+  page.value = 1
+  return fetchList()
+}
+
+const resetSearch = () => {
+  Object.keys(searchParams).forEach((key) => delete searchParams[key])
+  keyword.value = ''
+  return submitSearch()
+}
+
 const prevPage = () => {
   if (page.value <= 1) return
   page.value -= 1
@@ -167,6 +221,8 @@ const nextPage = () => {
 }
 
 const toggleRow = (row: ProRecord, checked: boolean) => {
+  if (checked && selectionLimitReached.value) return
+
   const key = keyOfRow(row)
   const next = new Map(selected.value)
   if (checked) {
@@ -177,6 +233,7 @@ const toggleRow = (row: ProRecord, checked: boolean) => {
     next.delete(key)
   }
   selected.value = next
+  emitValue()
 }
 
 const removeSelected = (key: string) => {
@@ -211,11 +268,11 @@ const handleClear = () => {
 
 const handleCancel = () => {
   selected.value = new Map(snapshot)
+  emitValue()
   visible.value = false
 }
 
 const handleConfirm = () => {
-  emitValue()
   visible.value = false
 }
 
@@ -236,7 +293,7 @@ defineExpose({ reload: fetchList, selected: selectedList })
 </script>
 
 <template>
-  <div class="pro-table-select">
+  <div class="pro-table-select" :class="`is-${settings.componentSize}`">
     <el-popover
       v-model:visible="visible"
       trigger="click"
@@ -255,14 +312,17 @@ defineExpose({ reload: fetchList, selected: selectedList })
           <div class="pro-table-select__value">
             <template v-if="multiple">
               <el-tag
-                v-for="item in selectedList"
+                v-for="item in visibleSelectedList"
                 :key="String(item.value)"
-                size="small"
+                disable-transitions
                 closable
                 @close.stop="removeSelected(String(item.value))"
                 @click.stop
                 >{{ item.label }}</el-tag
               >
+              <el-tag v-if="collapsedSelectedCount" disable-transitions type="info">
+                +{{ collapsedSelectedCount }}
+              </el-tag>
               <span v-if="!selectedList.length" class="pro-table-select__placeholder">{{
                 placeholder
               }}</span>
@@ -287,21 +347,24 @@ defineExpose({ reload: fetchList, selected: selectedList })
       </template>
 
       <div class="pro-table-select__panel">
-        <el-input
-          v-model="keyword"
-          placeholder="输入关键词搜索"
-          clearable
-          :prefix-icon="Search"
-          @input="handleSearch"
-          @clear="handleSearch"
-        />
+        <div class="pro-table-select__search">
+          <slot name="search" :params="searchParams" :search="submitSearch" :reset="resetSearch">
+            <el-input
+              v-model="keyword"
+              placeholder="输入关键词搜索"
+              clearable
+              :prefix-icon="Search"
+              @input="handleSearch"
+              @clear="handleSearch"
+            />
+          </slot>
+        </div>
 
         <div class="pro-table-select__table">
           <el-table
             :data="list"
             :row-key="rowKey"
-            :max-height="240"
-            size="small"
+            :max-height="tableMaxHeight"
             border
             :row-class-name="rowClassName"
             @row-click="handleRowClick"
@@ -309,7 +372,11 @@ defineExpose({ reload: fetchList, selected: selectedList })
             <!-- 多选列：勾选状态由组件自己维护，跨页保持 -->
             <el-table-column v-if="multiple" width="42" align="center">
               <template #default="{ row }">
-                <el-checkbox :model-value="isSelected(row)" @click.stop="handleCheckboxClick(row)" />
+                <el-checkbox
+                  :model-value="isSelected(row)"
+                  :disabled="isRowDisabled(row)"
+                  @click.stop="handleCheckboxClick(row)"
+                />
               </template>
             </el-table-column>
 
@@ -345,19 +412,22 @@ defineExpose({ reload: fetchList, selected: selectedList })
         <div class="pro-table-select__pager">
           <span>共 {{ total }} 条</span>
           <div class="pro-table-select__pager-actions">
-            <el-button size="small" :disabled="page <= 1" @click="prevPage">上一页</el-button>
+            <el-button :disabled="page <= 1" @click="prevPage">上一页</el-button>
             <span>{{ page }} / {{ totalPages }}</span>
-            <el-button size="small" :disabled="page >= totalPages" @click="nextPage"
+            <el-button :disabled="page >= totalPages" @click="nextPage"
               >下一页</el-button
             >
           </div>
         </div>
 
         <div v-if="multiple" class="pro-table-select__footer">
-          <span class="pro-table-select__count">已选 {{ selectedList.length }} 项</span>
+          <span class="pro-table-select__count">
+            已选 {{ selectedList.length
+            }}<template v-if="maxSelectCount !== undefined"> / {{ maxSelectCount }}</template> 项
+          </span>
           <div>
-            <el-button size="small" @click="handleCancel">取消</el-button>
-            <el-button size="small" type="primary" @click="handleConfirm">确定</el-button>
+            <el-button @click="handleCancel">取消</el-button>
+            <el-button type="primary" @click="handleConfirm">确定</el-button>
           </div>
         </div>
       </div>
@@ -370,31 +440,47 @@ defineExpose({ reload: fetchList, selected: selectedList })
   width: 100%;
 }
 
+.pro-table-select.is-large {
+  --pro-table-select-trigger-height: 40px;
+  --pro-table-select-font-size: var(--el-font-size-base);
+}
+
+.pro-table-select.is-default {
+  --pro-table-select-trigger-height: 32px;
+  --pro-table-select-font-size: var(--el-font-size-base);
+}
+
+.pro-table-select.is-small {
+  --pro-table-select-trigger-height: 24px;
+  --pro-table-select-font-size: var(--el-font-size-extra-small);
+}
+
 .pro-table-select__trigger {
   position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 32px;
+  min-height: var(--pro-table-select-trigger-height);
   padding: 0 30px 0 11px;
-  border: 1px solid var(--el-border-color);
+  border: 0;
   border-radius: var(--el-border-radius-base);
   background: var(--el-fill-color-blank);
+  box-shadow: 0 0 0 1px var(--el-border-color) inset;
   cursor: pointer;
-  transition: border-color 0.2s;
+  transition: box-shadow 0.2s;
 }
 
 .pro-table-select__trigger:hover {
-  border-color: var(--el-border-color-hover);
+  box-shadow: 0 0 0 1px var(--el-border-color-hover) inset;
 }
 
 .pro-table-select__trigger.is-active {
-  border-color: var(--el-color-primary);
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
 }
 
 .pro-table-select__trigger.is-disabled {
   background: var(--el-disabled-bg-color);
-  border-color: var(--el-disabled-border-color);
+  box-shadow: 0 0 0 1px var(--el-disabled-border-color) inset;
   cursor: not-allowed;
 }
 
@@ -405,17 +491,18 @@ defineExpose({ reload: fetchList, selected: selectedList })
   gap: 4px;
   align-items: center;
   min-width: 0;
-  padding: 3px 0;
+  padding: 0;
+  line-height: 1.2;
 }
 
 .pro-table-select__placeholder {
-  font-size: var(--el-font-size-base);
+  font-size: var(--pro-table-select-font-size);
   color: var(--el-text-color-placeholder);
 }
 
 .pro-table-select__text {
   overflow: hidden;
-  font-size: var(--el-font-size-base);
+  font-size: var(--pro-table-select-font-size);
   color: var(--el-text-color-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -440,6 +527,19 @@ defineExpose({ reload: fetchList, selected: selectedList })
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.pro-table-select__search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pro-table-select__search :deep(.el-input),
+.pro-table-select__search :deep(.el-select) {
+  flex: 1;
+  min-width: 0;
 }
 
 .pro-table-select__table {

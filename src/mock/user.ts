@@ -1,7 +1,7 @@
-import type { default as MockAdapter } from 'axios-mock-adapter'
-
 import type { ApiResult } from '@/utils/request'
 import type { PageQuery, UserItem } from '@/api/types'
+
+import { withMockDelay } from './utils'
 
 const ok = <T>(data: T): ApiResult<T> => ({ code: 0, message: 'ok', data })
 
@@ -107,21 +107,17 @@ const seed: UserItem[] = [
 let users: UserItem[] = [...seed]
 let seq = users.length
 
-const getIdFromUrl = (url: string): number => {
-  const match = url.match(/\/users\/(\d+)/)
-  return match ? Number(match[1]) : 0
-}
+export async function handleUserMock(request: Request): Promise<ApiResult | null> {
+  const { pathname, searchParams } = new URL(request.url)
 
-export function setupUserMock(mock: MockAdapter): void {
-  // 列表
-  mock.onGet(/\/users/).reply((config) => {
-    const {
-      page = 1,
-      pageSize = 10,
-      keyword = '',
-      role = '',
-      status = '',
-    } = (config.params || {}) as PageQuery
+  if (request.method === 'GET' && pathname.endsWith('/users')) {
+    const params = searchParams
+    const page = Number(params.get('page') || 1)
+    const pageSize = Number(params.get('pageSize') || 10)
+    const keyword = params.get('keyword') || ''
+    const role = params.get('role') || ''
+    const statusValue = params.get('status') || ''
+    const status: PageQuery['status'] = statusValue === '' ? '' : Number(statusValue)
     let filtered = users
     if (keyword) {
       filtered = filtered.filter((u) => u.name.includes(keyword) || u.email.includes(keyword))
@@ -134,12 +130,12 @@ export function setupUserMock(mock: MockAdapter): void {
     }
     const start = (page - 1) * pageSize
     const list = filtered.slice(start, start + pageSize)
-    return [200, ok({ list, total: filtered.length })]
-  })
+    return withMockDelay(ok({ list, total: filtered.length }))
+  }
 
   // 新增
-  mock.onPost(/\/users$/).reply((config) => {
-    const body = JSON.parse(config.data) as Partial<UserItem>
+  if (request.method === 'POST' && pathname.endsWith('/users')) {
+    const body = (await request.json()) as Partial<UserItem>
     const item: UserItem = {
       id: ++seq,
       name: body.name || '新用户',
@@ -149,23 +145,24 @@ export function setupUserMock(mock: MockAdapter): void {
       createdAt: new Date().toISOString().slice(0, 10),
     }
     users.unshift(item)
-    return [200, ok(item)]
-  })
+    return withMockDelay(ok(item))
+  }
 
   // 更新
-  mock.onPut(/\/users\/\d+/).reply((config) => {
-    const id = getIdFromUrl(config.url || '')
-    const body = JSON.parse(config.data) as Partial<UserItem>
+  const id = Number(pathname.match(/\/users\/(\d+)$/)?.[1])
+  if (request.method === 'PUT' && id) {
+    const body = (await request.json()) as Partial<UserItem>
     users = users.map((u) =>
       u.id === id ? { ...u, ...body, roles: body.roles ?? u.roles } : u,
     )
-    return [200, ok(users.find((u) => u.id === id) as UserItem)]
-  })
+    return withMockDelay(ok(users.find((u) => u.id === id) as UserItem))
+  }
 
   // 删除
-  mock.onDelete(/\/users\/\d+/).reply((config) => {
-    const id = getIdFromUrl(config.url || '')
+  if (request.method === 'DELETE' && id) {
     users = users.filter((u) => u.id !== id)
-    return [200, ok(null)]
-  })
+    return withMockDelay(ok(null))
+  }
+
+  return null
 }

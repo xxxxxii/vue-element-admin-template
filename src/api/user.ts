@@ -1,14 +1,14 @@
-import { request } from '@/utils/request'
+import { request, type RequestOptions } from '@/utils/request'
 
 import type { PageQuery, PageResult, UserItem } from './types'
 
 /** 用户列表（分页 + 关键词） */
-export function getUserList(params: PageQuery) {
+export function getUserList(params: PageQuery, options?: RequestOptions) {
   return request<PageResult<UserItem>>({
     url: '/users',
     method: 'get',
     params,
-  })
+  }, options)
 }
 
 /** 新增用户 */

@@ -8,9 +8,11 @@ import {
   Menu,
   Box,
   Operation,
+  Document,
 } from '@element-plus/icons-vue'
 import AdminLayout from '../layouts/AdminLayout.vue'
 import ParentView from '../layouts/components/ParentView.vue'
+import { documentationFiles } from '@/utils/documentation'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -63,6 +65,20 @@ const routes: RouteRecordRaw[] = [
           icon: Operation,
           permission: 'demo:common',
         },
+      },
+      {
+        path: '/docs',
+        name: 'documentation',
+        component: ParentView,
+        redirect: documentationFiles[0] ? `/docs/${documentationFiles[0].slug}` : '/dashboard',
+        meta: { title: 'menu.documentation', icon: Document, alwaysShow: true },
+        children: documentationFiles.map(({ slug, title }) => ({
+          path: `/docs/${slug}`,
+          name: `doc-${slug}`,
+          component: () => import('../views/ComponentDocsView.vue'),
+          props: { docSlug: slug },
+          meta: { title, permission: `docs:${slug.replaceAll('/', ':')}` },
+        })),
       },
       {
         path: '/system',

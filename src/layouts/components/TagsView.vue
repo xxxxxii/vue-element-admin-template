@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { useTagsViewStore, type TagView } from '@/stores/tagsView'
@@ -11,8 +11,31 @@ const route = useRoute()
 const router = useRouter()
 const tagsViewStore = useTagsViewStore()
 const { t } = useI18n()
+const tagsWrapper = ref<HTMLElement>()
 
 const activePath = computed(() => route.path)
+
+const scrollActiveTagIntoView = async () => {
+  await nextTick()
+  const wrapper = tagsWrapper.value
+  const activeTag = wrapper?.querySelector<HTMLElement>('.tag-item.el-tag--primary')
+  if (!wrapper || !activeTag) return
+
+  const wrapperRect = wrapper.getBoundingClientRect()
+  const tagRect = activeTag.getBoundingClientRect()
+  const visibleLeft = wrapperRect.left + wrapper.clientLeft
+  const visibleRight = visibleLeft + wrapper.clientWidth
+  const offset =
+    tagRect.left < visibleLeft
+      ? tagRect.left - visibleLeft
+      : tagRect.right > visibleRight
+        ? tagRect.right - visibleRight
+        : 0
+
+  if (offset !== 0) {
+    wrapper.scrollTo({ left: wrapper.scrollLeft + offset, behavior: 'smooth' })
+  }
+}
 
 /** 递归收集所有标记了 affix 的路由，用于初始化固定页签 */
 function collectAffix(
@@ -33,12 +56,31 @@ onMounted(() => {
 // 路由变化时把当前页加入页签（hidden 的除外）
 watch(
   () => route.path,
-  () => tagsViewStore.addView(route),
+  () => {
+    tagsViewStore.addView(route)
+    void scrollActiveTagIntoView()
+  },
   { immediate: true },
 )
 
 const go = (path: string) => {
   if (path !== route.path) router.push(path)
+  else void scrollActiveTagIntoView()
+}
+
+const handleTagsWheel = (event: WheelEvent) => {
+  const wrapper = tagsWrapper.value
+  if (!wrapper) return
+
+  const maxScrollLeft = wrapper.scrollWidth - wrapper.clientWidth
+  if (maxScrollLeft <= 0) return
+
+  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+  const nextScrollLeft = Math.min(maxScrollLeft, Math.max(0, wrapper.scrollLeft + delta))
+  if (nextScrollLeft === wrapper.scrollLeft) return
+
+  event.preventDefault()
+  wrapper.scrollLeft = nextScrollLeft
 }
 
 const closeView = (tag: TagView, evt?: Event) => {
@@ -84,12 +126,12 @@ const handleCommand = (cmd: string, tag: TagView) => {
 
 <template>
   <div class="tags-view">
-    <div class="tags-wrapper">
+    <div ref="tagsWrapper" class="tags-wrapper" @wheel="handleTagsWheel">
       <el-dropdown
         v-for="tag in tagsViewStore.visitedViews"
         :key="tag.path"
         trigger="contextmenu"
-        @command="(cmd) => handleCommand(cmd as string, tag)"
+        @command="(cmd: string | number | object) => handleCommand(cmd as string, tag)"
       >
         <el-tag
           :type="tag.path === activePath ? 'primary' : 'info'"
@@ -133,10 +175,6 @@ const handleCommand = (cmd: string, tag: TagView) => {
   gap: 8px;
   overflow-x: auto;
   white-space: nowrap;
-}
-
-.tags-wrapper::-webkit-scrollbar {
-  height: 0;
 }
 
 .tag-item {

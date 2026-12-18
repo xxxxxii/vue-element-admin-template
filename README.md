@@ -1,54 +1,40 @@
-# vue-template
+# Vue Admin 管理模板
 
-This template should help get you started developing with Vue 3 in Vite.
+基于 Vue 3、TypeScript、Vite 和 Element Plus 的管理后台模板，包含登录鉴权、权限控制、主题与布局设置、Mock 接口、通用业务组件和 Markdown 文档菜单。
 
-## Recommended IDE Setup
+## 快速开始
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
-
-This project replaces its workspace TypeScript package with [typescript-native-bridge](https://github.com/johnsoncodehk/typescript-native-bridge). Command-line tools use the bridge automatically. To use it in VS Code after installing dependencies, accept the prompt to use the workspace TypeScript version. If the prompt does not appear, run **TypeScript: Select TypeScript Version** and choose **Use Workspace Version**.
-
-## Recommended Browser Setup
-
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
-
-## Type Support for `.vue` Imports in TS
-
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
+环境要求：Node.js `^22.18.0` 或 `>=24.12.0`，并使用 pnpm。
 
 ```sh
-yarn
+pnpm install
+pnpm dev
 ```
 
-## 通用组件
-
-登录后可在「通用组件」页面查看 `AppEmptyState`、`AppStatusTag`、`AppPageHeader`、`AppSearchBar` 和 `AppConfirmButton` 的交互示例。组件源码位于 `src/components/`。
-
-### Compile and Hot-Reload for Development
+开发环境默认启用 Mock。演示登录账号：`admin`，密码：`123456`。
 
 ```sh
-yarn dev
+pnpm run build       # 类型检查并构建生产文件
+pnpm run type-check  # 仅运行类型检查
+pnpm run preview     # 本地预览 dist/
 ```
 
-### Type-Check, Compile and Minify for Production
+## 项目文档
+
+- [项目配置指南](./docs/project-config.md)：环境变量、Mock、接口地址、构建与部署
+- [项目使用指南](./docs/usage.md)：登录、页面开发、路由权限和接口接入
+- [组件使用文档](./docs/components.md)：通用组件、表单、表格、上传等组件
+- [接口契约](./docs/api-contract.md)：Mock 接口、数据结构与响应格式
+
+项目会自动扫描 `docs/**/*.md`，以 Markdown 一级标题生成「文档中心」子菜单。
+
+## 开发检查
+
+`pnpm lint` 会运行带自动修复参数的 Oxlint 和 ESLint。仅检查、不修改文件时可运行：
 
 ```sh
-yarn build
+pnpm exec oxlint .
+pnpm exec eslint .
 ```
 
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
-yarn lint
-```
+TypeScript 使用 `typescript-native-bridge`。在 VS Code 中如需切换工作区 TypeScript 版本，请运行 **TypeScript: Select TypeScript Version**，选择 **Use Workspace Version**。

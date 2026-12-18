@@ -1,9 +1,8 @@
-import type { default as MockAdapter } from 'axios-mock-adapter'
-
 import type { ApiResult } from '@/utils/request'
 import type { RoleItem, RoleQuery } from '@/api/types'
 
 import { getAllPermissions, getPermissionsByMenuIds } from './menu'
+import { withMockDelay } from './utils'
 
 const ok = <T>(data: T): ApiResult<T> => ({ code: 0, message: 'ok', data })
 
@@ -64,11 +63,6 @@ const seed: RoleItem[] = [
 let roles: RoleItem[] = [...seed]
 let seq = roles.length
 
-const getIdFromUrl = (url: string): number => {
-  const match = url.match(/\/roles\/(\d+)/)
-  return match ? Number(match[1]) : 0
-}
-
 /**
  * 按角色编码派生权限码：
  * 管理员为超级管理员，始终拥有全部按钮权限（新增菜单后无需再次授权）；
@@ -83,15 +77,16 @@ export function getPermissionsByRoles(codes: string[]): string[] {
   return getPermissionsByMenuIds([...ids])
 }
 
-export function setupRoleMock(mock: MockAdapter): void {
-  // 列表
-  mock.onGet(/\/roles/).reply((config) => {
-    const {
-      page = 1,
-      pageSize = 10,
-      keyword = '',
-      status = '',
-    } = (config.params || {}) as RoleQuery
+export async function handleRoleMock(request: Request): Promise<ApiResult | null> {
+  const { pathname, searchParams } = new URL(request.url)
+
+  if (request.method === 'GET' && pathname.endsWith('/roles')) {
+    const params = searchParams
+    const page = Number(params.get('page') || 1)
+    const pageSize = Number(params.get('pageSize') || 10)
+    const keyword = params.get('keyword') || ''
+    const statusValue = params.get('status') || ''
+    const status: RoleQuery['status'] = statusValue === '' ? '' : Number(statusValue)
     let filtered = roles
     if (keyword) {
       filtered = filtered.filter((r) => r.name.includes(keyword) || r.code.includes(keyword))
@@ -101,14 +96,14 @@ export function setupRoleMock(mock: MockAdapter): void {
     }
     const start = (page - 1) * pageSize
     const list = filtered.slice(start, start + pageSize)
-    return [200, ok({ list, total: filtered.length })]
-  })
+    return withMockDelay(ok({ list, total: filtered.length }))
+  }
 
   // 新增
-  mock.onPost(/\/roles$/).reply((config) => {
-    const body = JSON.parse(config.data) as Partial<RoleItem>
+  if (request.method === 'POST' && pathname.endsWith('/roles')) {
+    const body = (await request.json()) as Partial<RoleItem>
     if (body.code && roles.some((r) => r.code === body.code)) {
-      return [200, { code: 1002, message: `角色编码「${body.code}」已存在`, data: null }]
+      return withMockDelay({ code: 1002, message: `角色编码「${body.code}」已存在`, data: null })
     }
     const item: RoleItem = {
       id: ++seq,
@@ -120,26 +115,27 @@ export function setupRoleMock(mock: MockAdapter): void {
       createdAt: new Date().toISOString().slice(0, 10),
     }
     roles.unshift(item)
-    return [200, ok(item)]
-  })
+    return withMockDelay(ok(item))
+  }
 
   // 更新（同时支持保存权限：body.menuIds）
-  mock.onPut(/\/roles\/\d+/).reply((config) => {
-    const id = getIdFromUrl(config.url || '')
-    const body = JSON.parse(config.data) as Partial<RoleItem>
+  const id = Number(pathname.match(/\/roles\/(\d+)$/)?.[1])
+  if (request.method === 'PUT' && id) {
+    const body = (await request.json()) as Partial<RoleItem>
     if (body.code && roles.some((r) => r.code === body.code && r.id !== id)) {
-      return [200, { code: 1002, message: `角色编码「${body.code}」已存在`, data: null }]
+      return withMockDelay({ code: 1002, message: `角色编码「${body.code}」已存在`, data: null })
     }
     roles = roles.map((r) =>
       r.id === id ? { ...r, ...body, menuIds: body.menuIds ?? r.menuIds } : r,
     )
-    return [200, ok(roles.find((r) => r.id === id) as RoleItem)]
-  })
+    return withMockDelay(ok(roles.find((r) => r.id === id) as RoleItem))
+  }
 
   // 删除
-  mock.onDelete(/\/roles\/\d+/).reply((config) => {
-    const id = getIdFromUrl(config.url || '')
+  if (request.method === 'DELETE' && id) {
     roles = roles.filter((r) => r.id !== id)
-    return [200, ok(null)]
-  })
+    return withMockDelay(ok(null))
+  }
+
+  return null
 }

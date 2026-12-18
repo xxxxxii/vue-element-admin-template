@@ -1,9 +1,8 @@
-import type { default as MockAdapter } from 'axios-mock-adapter'
-
 import type { ApiResult } from '@/utils/request'
 import type { LoginResult, UserInfo } from '@/api/types'
 
 import { getPermissionsByRoles } from './role'
+import { withMockDelay } from './utils'
 
 const ok = <T>(data: T): ApiResult<T> => ({ code: 0, message: 'ok', data })
 
@@ -15,10 +14,11 @@ const mockUser: UserInfo = {
   roles: ['admin'],
 }
 
-export function setupAuthMock(mock: MockAdapter): void {
-  // 登录：admin / 123456
-  mock.onPost('/auth/login').reply((config) => {
-    const { username, password } = JSON.parse(config.data) as {
+export async function handleAuthMock(request: Request): Promise<ApiResult | null> {
+  const { pathname } = new URL(request.url)
+
+  if (request.method === 'POST' && pathname.endsWith('/auth/login')) {
+    const { username, password } = (await request.json()) as {
       username: string
       password: string
     }
@@ -27,17 +27,22 @@ export function setupAuthMock(mock: MockAdapter): void {
         token: `mock-token-${Date.now()}`,
         userInfo: mockUser,
       }
-      return [200, ok(result)]
+      return withMockDelay(ok(result))
     }
-    return [200, { code: 1001, message: '用户名或密码错误', data: null }]
-  })
+    return withMockDelay({ code: 1001, message: '用户名或密码错误', data: null })
+  }
 
-  // 当前用户信息
-  mock.onGet('/auth/user-info').reply(() => [200, ok(mockUser)])
+  if (request.method === 'GET' && pathname.endsWith('/auth/user-info')) {
+    return withMockDelay(ok(mockUser))
+  }
 
-  // 当前用户权限码：按用户角色关联的菜单/按钮授权派生
-  mock.onGet('/auth/permissions').reply(() => [200, ok(getPermissionsByRoles(mockUser.roles))])
+  if (request.method === 'GET' && pathname.endsWith('/auth/permissions')) {
+    return withMockDelay(ok(getPermissionsByRoles(mockUser.roles)))
+  }
 
-  // 退出登录
-  mock.onPost('/auth/logout').reply(() => [200, ok(null)])
+  if (request.method === 'POST' && pathname.endsWith('/auth/logout')) {
+    return withMockDelay(ok(null))
+  }
+
+  return null
 }

@@ -1,14 +1,14 @@
-import { request } from '@/utils/request'
+import { request, type RequestOptions } from '@/utils/request'
 
 import type { MenuItem, MenuQuery } from './types'
 
 /** 菜单树（不分页，支持关键词 / 状态过滤） */
-export function getMenuTree(params?: MenuQuery) {
+export function getMenuTree(params?: MenuQuery, options?: RequestOptions) {
   return request<MenuItem[]>({
     url: '/menus',
     method: 'get',
     params,
-  })
+  }, options)
 }
 
 /** 新增菜单 */

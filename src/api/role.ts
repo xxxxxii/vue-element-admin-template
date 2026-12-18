@@ -1,4 +1,4 @@
-import { request } from '@/utils/request'
+import { request, type RequestOptions } from '@/utils/request'
 
 import type { PageResult, RoleItem, RoleQuery } from './types'
 
@@ -10,17 +10,17 @@ import type { PageResult, RoleItem, RoleQuery } from './types'
 export const DEFAULT_ROLE_MENU_IDS = [1]
 
 /** 角色列表（分页 + 关键词 / 状态） */
-export function getRoleList(params: RoleQuery) {
+export function getRoleList(params: RoleQuery, options?: RequestOptions) {
   return request<PageResult<RoleItem>>({
     url: '/roles',
     method: 'get',
     params,
-  })
+  }, options)
 }
 
 /** 全部启用角色（用于用户管理的角色下拉，不分页） */
-export async function getAllRoles() {
-  const res = await getRoleList({ page: 1, pageSize: 100, status: 1 })
+export async function getAllRoles(options?: RequestOptions) {
+  const res = await getRoleList({ page: 1, pageSize: 100, status: 1 }, options)
   return res.list
 }
 

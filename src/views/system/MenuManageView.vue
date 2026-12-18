@@ -64,11 +64,11 @@ const searchColumns: FormSchema[] = [
 const tableRef = ref<InstanceType<typeof ProTable>>()
 
 // 树形数据不分页，直接返回 { list, total }
-const fetchList = async (params: ProRecord) => {
+const fetchList = async (params: ProRecord, options?: { force?: boolean }) => {
   const list = await getMenuTree({
     keyword: (params.keyword as string) || '',
     status: (params.status as number | undefined) ?? '',
-  })
+  }, options)
   return { list, total: list.length }
 }
 
@@ -122,6 +122,7 @@ onMounted(loadAllMenus)
 // ===================== 新增 / 编辑弹窗 =====================
 const formVisible = ref(false)
 const formTitle = ref('')
+const formSubmitting = ref(false)
 const formRef = ref<InstanceType<typeof ProForm>>()
 const editingId = ref<number | undefined>(undefined)
 const form = reactive<Partial<MenuItem>>({
@@ -285,6 +286,15 @@ const submitForm = async () => {
   loadAllMenus()
 }
 
+const handleFormConfirm = async () => {
+  formSubmitting.value = true
+  try {
+    await submitForm()
+  } finally {
+    formSubmitting.value = false
+  }
+}
+
 // ===================== 删除 =====================
 const handleDelete = (row: MenuItem) => {
   const tip = row.children?.length
@@ -372,7 +382,13 @@ const handleDelete = (row: MenuItem) => {
       </ProTable>
     </el-card>
 
-    <ProDialog v-model="formVisible" :title="formTitle" width="560px" :submit="submitForm">
+    <ProDialog
+      v-model="formVisible"
+      :title="formTitle"
+      width="560px"
+      :confirm-loading="formSubmitting"
+      @confirm="handleFormConfirm"
+    >
       <el-alert
         v-if="form.type === 'button'"
         type="info"

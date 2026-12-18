@@ -14,6 +14,7 @@ export type FormComponent =
   | 'number'
   | 'radio'
   | 'checkbox'
+  | 'upload'
 
 /** 表单项配置（ProForm schema 项 / ProTable searchColumns 项） */
 export interface FormSchema {
@@ -21,13 +22,15 @@ export interface FormSchema {
   prop: string
   label: string
   component: FormComponent
-  /** 透传给组件的 props，例如 { placeholder, clearable, type: 'textarea' } */
+  /** 透传给字段组件的 props；inline 模式下 style.width 会作为字段宽度 */
   componentProps?: Record<string, unknown>
   /** select / radio / checkbox 的可选项 */
   options?: Array<{ label: string; value: ProOptionValue }>
   /** 字段默认值，初始化表单 / 重置搜索时使用 */
   defaultValue?: unknown
-  /** 栅格占比（满行 24），普通表单默认 8；搜索表单 inline 模式下忽略 */
+  /** 日期范围直接映射到表单 model 中的起止字段 */
+  rangeKey?: [startKey: string, endKey: string]
+  /** 栅格占比（满行 24）；inline 模式下优先于 componentProps.span */
   span?: number
   /** 是否渲染该项，支持根据其他字段动态判断 */
   show?: boolean | ((model: ProRecord) => boolean)
@@ -43,6 +46,8 @@ export interface ProTableColumn<T = ProRecord> {
   label?: string
   /** 列类型：默认 / 多选 / 序号 / 展开 */
   type?: 'default' | 'selection' | 'index' | 'expand'
+  /** 分页或数据刷新时保留该选择列的选中状态，默认对 selection 列启用 */
+  reserveSelection?: boolean
   /** type 为 index 时的序号计算 */
   index?: number | ((index: number) => number)
   width?: number | string
@@ -73,6 +78,8 @@ export interface ProRemoteQuery {
   keyword: string
   page: number
   pageSize: number
+  /** 自定义搜索插槽追加的筛选条件 */
+  [key: string]: unknown
 }
 
 /** 远程搜索返回结果 */
@@ -85,8 +92,13 @@ export interface ProRemoteResult {
 export interface ProDescriptionsColumn<T = ProRecord> {
   prop?: string
   label: string
+  component?: FormComponent
+  componentProps?: Record<string, unknown>
+  options?: FormSchema['options']
+  rangeKey?: FormSchema['rangeKey']
+  show?: FormSchema['show']
   formatter?: (row: T) => string | number
   slot?: boolean
-  /** 占用的列数（el-descriptions 合并单元格） */
+  /** 组件配置列按 24 等分栅格配置；传统描述列按 el-descriptions 列数配置 */
   span?: number
 }

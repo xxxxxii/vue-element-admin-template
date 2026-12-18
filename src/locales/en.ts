@@ -12,6 +12,7 @@ const en: Record<MessageKey, string> = {
   'menu.apiDemo': 'API Demo',
   'menu.proDemo': 'Pro Components',
   'menu.commonComponents': 'Common Components',
+  'menu.documentation': 'Documentation',
   'menu.system': 'System',
   'menu.systemUser': 'Users',
   'menu.systemRole': 'Roles',
@@ -31,8 +32,8 @@ const en: Record<MessageKey, string> = {
   'layout.toDark': 'Switch to dark mode',
   'layout.toLight': 'Switch to light mode',
   'layout.settings': 'Settings',
-  'layout.mockOn': 'Mock data enabled',
-  'layout.mockOff': 'Switched to real API, reload to take effect',
+  'layout.mockOn': 'Mock data enabled. Refresh or query again to apply.',
+  'layout.mockOff': 'Switched to real API. Refresh or query again to apply.',
 
   // Tags view
   'tags.refresh': 'Refresh',
@@ -51,6 +52,8 @@ const en: Record<MessageKey, string> = {
   'settings.layoutSide': 'Sidebar',
   'settings.layoutTop': 'Top',
   'settings.layoutMix': 'Mix',
+  'settings.showBreadcrumb': 'Show breadcrumbs',
+  'settings.showTagsView': 'Show top route tabs',
   'settings.language': 'Language',
   'settings.languageZh': '中文',
   'settings.languageEn': 'English',

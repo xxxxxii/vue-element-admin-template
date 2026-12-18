@@ -5,8 +5,10 @@ import type { RouteRecordRaw } from 'vue-router'
 import { Fold, Expand, Setting } from '@element-plus/icons-vue'
 
 import { useI18n } from '@/locales'
+import { useSettingsStore } from '@/stores/settings'
 import { useUserStore } from '@/stores/user'
 import type { LayoutMode } from '@/stores/settings'
+import { queryClient } from '@/query/client'
 import { setMockPreference, shouldUseMock } from '@/utils/mock-config'
 import SidebarItem from './SidebarItem.vue'
 import SettingsDialog from './SettingsDialog.vue'
@@ -27,13 +29,11 @@ const emit = defineEmits<{ (e: 'update:collapse', value: boolean): void }>()
 
 const route = useRoute()
 const router = useRouter()
+const settings = useSettingsStore()
 const userStore = useUserStore()
 const { t } = useI18n()
 
 const settingsVisible = ref(false)
-
-// 当前路由所属的一级菜单路径，用于横向菜单高亮
-const activeTopPath = computed(() => route.matched[1]?.path ?? '')
 
 const breadcrumbs = computed(() =>
   route.matched
@@ -64,12 +64,11 @@ const toggleDark = useToggle(isDark)
 // 运行时 Mock 开关（仅开发环境可见），选择持久化到 localStorage
 const isDev = import.meta.env.DEV
 const mockEnabled = ref(shouldUseMock())
-const toggleMock = async (val: string | number | boolean) => {
+const toggleMock = (val: string | number | boolean) => {
   if (!import.meta.env.DEV) return
   const on = Boolean(val)
   setMockPreference(on)
-  const { enableMock, disableMock } = await import('@/mock')
-  on ? enableMock() : disableMock()
+  queryClient.clear()
   ElMessage.success(on ? t('layout.mockOn') : t('layout.mockOff'))
 }
 </script>
@@ -87,7 +86,7 @@ const toggleMock = async (val: string | number | boolean) => {
       <el-menu
         v-if="layout === 'top'"
         mode="horizontal"
-        :default-active="activeTopPath"
+        :default-active="route.path"
         class="header-menu"
         router
         @select="handleSelect"
@@ -100,7 +99,7 @@ const toggleMock = async (val: string | number | boolean) => {
           <Fold v-if="!collapse" />
           <Expand v-else />
         </el-icon>
-        <el-breadcrumb separator="/" class="breadcrumb">
+        <el-breadcrumb v-if="settings.showBreadcrumb" separator="/" class="breadcrumb">
           <el-breadcrumb-item v-for="b in breadcrumbs" :key="b.path">
             {{ b.title }}
           </el-breadcrumb-item>

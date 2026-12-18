@@ -62,11 +62,13 @@ const searchColumns: FormSchema[] = [
 ]
 
 const tableRef = ref<InstanceType<typeof ProTable>>()
-const fetchList = (params: ProRecord) => getRoleList(params as unknown as RoleQuery)
+const fetchList = (params: ProRecord, options?: { force?: boolean }) =>
+  getRoleList(params as unknown as RoleQuery, options)
 
 // ===================== 新增 / 编辑弹窗 =====================
 const formVisible = ref(false)
 const formTitle = ref('')
+const formSubmitting = ref(false)
 const formRef = ref<InstanceType<typeof ProForm>>()
 const form = reactive<Partial<RoleItem>>({
   name: '',
@@ -144,17 +146,26 @@ const submitForm = async () => {
   tableRef.value?.reload()
 }
 
+const handleFormConfirm = async () => {
+  formSubmitting.value = true
+  try {
+    await submitForm()
+  } finally {
+    formSubmitting.value = false
+  }
+}
+
 // ===================== 详情弹窗 =====================
 const detailVisible = ref(false)
 const detailData = ref<Partial<RoleItem> | null>(null)
 
 const detailColumns: ProDescriptionsColumn[] = [
-  { prop: 'id', label: 'ID' },
-  { prop: 'name', label: '角色名称' },
-  { prop: 'code', label: '角色编码' },
-  { prop: 'status', label: '状态', slot: true },
-  { prop: 'description', label: '描述', span: 2 },
-  { prop: 'createdAt', label: '创建时间', span: 2 },
+  { prop: 'id', label: 'ID', span: 4 },
+  ...formSchema.map((column) => ({
+    ...column,
+    slot: column.prop === 'status',
+  })),
+  { prop: 'createdAt', label: '创建时间', span: 4 },
 ]
 
 const openDetail = (row: RoleItem) => {
@@ -164,6 +175,7 @@ const openDetail = (row: RoleItem) => {
 
 // ===================== 分配权限弹窗 =====================
 const assignVisible = ref(false)
+const assignSubmitting = ref(false)
 const assignRole = ref<RoleItem | null>(null)
 const permissionTree = ref<MenuItem[]>([])
 const treeRef = ref<{
@@ -195,6 +207,15 @@ const submitAssignPermission = async () => {
   tableRef.value?.reload()
   // 若调整的是当前登录账号所属角色，同步刷新权限缓存（已渲染的按钮需重新进入页面才变化）
   await usePermissionStore().fetchPermissions(true)
+}
+
+const handleAssignConfirm = async () => {
+  assignSubmitting.value = true
+  try {
+    await submitAssignPermission()
+  } finally {
+    assignSubmitting.value = false
+  }
 }
 
 // ===================== 删除 =====================
@@ -295,7 +316,13 @@ const handleBatchDelete = () => {
       </ProTable>
     </el-card>
 
-    <ProDialog v-model="formVisible" :title="formTitle" width="560px" :submit="submitForm">
+    <ProDialog
+      v-model="formVisible"
+      :title="formTitle"
+      width="560px"
+      :confirm-loading="formSubmitting"
+      @confirm="handleFormConfirm"
+    >
       <el-alert
         v-if="!form.id"
         type="info"
@@ -314,7 +341,7 @@ const handleBatchDelete = () => {
     </ProDialog>
 
     <ProDialog v-model="detailVisible" title="角色详情" width="560px" :hide-footer="true">
-      <ProDescriptions v-if="detailData" :columns="detailColumns" :data="detailData" :column="2">
+      <ProDescriptions v-if="detailData" :columns="detailColumns" :data="detailData" :column="4">
         <template #item-status="{ value }">
           <el-tag :type="value === 1 ? 'success' : 'info'">
             {{ value === 1 ? '启用' : '禁用' }}
@@ -328,7 +355,8 @@ const handleBatchDelete = () => {
       v-model="assignVisible"
       :title="`分配权限（${assignRole?.name ?? ''}）`"
       width="560px"
-      :submit="submitAssignPermission"
+      :confirm-loading="assignSubmitting"
+      @confirm="handleAssignConfirm"
     >
       <el-alert
         type="info"

@@ -21,6 +21,10 @@ export interface AppSettings {
   layout: LayoutMode
   /** 界面语言 */
   locale: LocaleName
+  /** 侧边 / 混合布局是否显示面包屑导航 */
+  showBreadcrumb: boolean
+  /** 顶部布局是否显示路由标签 */
+  showTagsView: boolean
   /** 系统加载动画样式 */
   loadingStyle: LoadingStyle
   /** 加载动画颜色，空字符串表示跟随主题色 */
@@ -51,6 +55,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   componentSize: 'default',
   layout: 'side',
   locale: 'zh-cn',
+  showBreadcrumb: true,
+  showTagsView: true,
   loadingStyle: 'halo',
   loadingColor: '',
 }
@@ -77,6 +83,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const componentSize = ref<ComponentSize>(initial.componentSize)
   const layout = ref<LayoutMode>(initial.layout)
   const locale = ref<LocaleName>(initial.locale)
+  const showBreadcrumb = ref(initial.showBreadcrumb)
+  const showTagsView = ref(initial.showTagsView)
   const loadingStyle = ref<LoadingStyle>(initial.loadingStyle)
   const loadingColor = ref(initial.loadingColor)
 
@@ -112,23 +120,39 @@ export const useSettingsStore = defineStore('settings', () => {
     })
   }
 
-  watch([themeColor, componentSize, layout, locale, loadingStyle, loadingColor], () => {
-    const state: AppSettings = {
-      themeColor: themeColor.value,
-      componentSize: componentSize.value,
-      layout: layout.value,
-      locale: locale.value,
-      loadingStyle: loadingStyle.value,
-      loadingColor: loadingColor.value,
-    }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  })
+  watch(
+    [
+      themeColor,
+      componentSize,
+      layout,
+      locale,
+      showBreadcrumb,
+      showTagsView,
+      loadingStyle,
+      loadingColor,
+    ],
+    () => {
+      const state: AppSettings = {
+        themeColor: themeColor.value,
+        componentSize: componentSize.value,
+        layout: layout.value,
+        locale: locale.value,
+        showBreadcrumb: showBreadcrumb.value,
+        showTagsView: showTagsView.value,
+        loadingStyle: loadingStyle.value,
+        loadingColor: loadingColor.value,
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    },
+  )
 
   const resetSettings = () => {
     themeColor.value = DEFAULT_SETTINGS.themeColor
     componentSize.value = DEFAULT_SETTINGS.componentSize
     layout.value = DEFAULT_SETTINGS.layout
     locale.value = DEFAULT_SETTINGS.locale
+    showBreadcrumb.value = DEFAULT_SETTINGS.showBreadcrumb
+    showTagsView.value = DEFAULT_SETTINGS.showTagsView
     loadingStyle.value = DEFAULT_SETTINGS.loadingStyle
     loadingColor.value = DEFAULT_SETTINGS.loadingColor
   }
@@ -138,6 +162,8 @@ export const useSettingsStore = defineStore('settings', () => {
     componentSize,
     layout,
     locale,
+    showBreadcrumb,
+    showTagsView,
     loadingStyle,
     loadingColor,
     resetSettings,

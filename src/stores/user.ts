@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { getUserInfo, login as loginApi, logout as logoutApi } from '@/api/auth'
+import { queryClient } from '@/query/client'
 import { getToken, removeToken, setToken } from '@/utils/auth'
 import { usePermissionStore } from './permission'
 import type { LoginParams, UserInfo } from '@/api/types'
@@ -15,6 +16,7 @@ export const useUserStore = defineStore('user', () => {
   /** 登录并持久化 token 与用户信息 */
   async function login(params: LoginParams) {
     const res = await loginApi(params)
+    queryClient.clear()
     token.value = res.token
     userInfo.value = res.userInfo
     setToken(res.token)
@@ -42,6 +44,7 @@ export const useUserStore = defineStore('user', () => {
   function resetState() {
     token.value = null
     userInfo.value = null
+    queryClient.clear()
     removeToken()
     // 一并清空权限码，避免切换账号后沿用上一个账号的权限
     usePermissionStore().reset()

@@ -22,7 +22,7 @@
 
   /* 尺寸 */
   --app-header-height: 60px;
-  --app-content-padding: 20px 24px;
+  --app-content-padding: 15px;
 
   /* 加载动画颜色：默认跟随主题色，可在系统配置中单独覆盖 */
   --app-loading-color: var(--el-color-primary);

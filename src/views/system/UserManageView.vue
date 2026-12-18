@@ -76,11 +76,13 @@ const searchColumns = computed<FormSchema[]>(() => [
 ])
 
 const tableRef = ref<InstanceType<typeof ProTable>>()
-const fetchList = (params: ProRecord) => getUserList(params as unknown as PageQuery)
+const fetchList = (params: ProRecord, options?: { force?: boolean }) =>
+  getUserList(params as unknown as PageQuery, options)
 
 // ===================== 新增 / 编辑弹窗 =====================
 const formVisible = ref(false)
 const formTitle = ref('')
+const formSubmitting = ref(false)
 const formRef = ref<InstanceType<typeof ProForm>>()
 const form = reactive<Partial<UserItem>>({
   name: '',
@@ -163,7 +165,6 @@ const openEdit = (row: UserItem) => {
   nextTick(() => formRef.value?.clearValidate())
 }
 
-// submit 返回 Promise，ProDialog 自动管理确定按钮 loading
 const submitForm = async () => {
   const valid = await formRef.value?.validate()
   if (!valid) return
@@ -178,18 +179,27 @@ const submitForm = async () => {
   tableRef.value?.reload()
 }
 
+const handleFormConfirm = async () => {
+  formSubmitting.value = true
+  try {
+    await submitForm()
+  } finally {
+    formSubmitting.value = false
+  }
+}
+
 // ===================== 详情弹窗 =====================
 const detailVisible = ref(false)
 const detailData = ref<Partial<UserItem> | null>(null)
 
-const detailColumns: ProDescriptionsColumn[] = [
-  { prop: 'id', label: 'ID' },
-  { prop: 'name', label: '姓名' },
-  { prop: 'email', label: '邮箱' },
-  { prop: 'roles', label: '角色', slot: true },
-  { prop: 'status', label: '状态', slot: true },
-  { prop: 'createdAt', label: '创建时间' },
-]
+const detailColumns = computed<ProDescriptionsColumn[]>(() => [
+  { prop: 'id', label: 'ID', span: 4 },
+  ...formSchema.value.map((column) => ({
+    ...column,
+    slot: column.prop === 'roles' || column.prop === 'status',
+  })),
+  { prop: 'createdAt', label: '创建时间', span: 2 },
+])
 
 const openDetail = (row: UserItem) => {
   detailData.value = row
@@ -198,6 +208,7 @@ const openDetail = (row: UserItem) => {
 
 // ===================== 分配角色弹窗 =====================
 const assignVisible = ref(false)
+const assignSubmitting = ref(false)
 const assignTarget = ref<UserItem | null>(null)
 const assignRef = ref<InstanceType<typeof ProForm>>()
 const assignModel = reactive<{ roles: string[] }>({ roles: [] })
@@ -238,6 +249,15 @@ const submitAssign = async () => {
   ElMessage.success('角色分配成功')
   assignVisible.value = false
   tableRef.value?.reload()
+}
+
+const handleAssignConfirm = async () => {
+  assignSubmitting.value = true
+  try {
+    await submitAssign()
+  } finally {
+    assignSubmitting.value = false
+  }
 }
 
 // ===================== 删除 =====================
@@ -344,7 +364,13 @@ const handleBatchDelete = () => {
       </ProTable>
     </el-card>
 
-    <ProDialog v-model="formVisible" :title="formTitle" width="520px" :submit="submitForm">
+    <ProDialog
+      v-model="formVisible"
+      :title="formTitle"
+      width="520px"
+      :confirm-loading="formSubmitting"
+      @confirm="handleFormConfirm"
+    >
       <ProForm
         ref="formRef"
         :schema="formSchema"
@@ -355,7 +381,7 @@ const handleBatchDelete = () => {
     </ProDialog>
 
     <ProDialog v-model="detailVisible" title="用户详情" width="560px" :hide-footer="true">
-      <ProDescriptions v-if="detailData" :columns="detailColumns" :data="detailData" :column="2">
+      <ProDescriptions v-if="detailData" :columns="detailColumns" :data="detailData" :column="4">
         <template #item-roles="{ value }">
           <el-tag
             v-for="role in value as string[]"
@@ -379,7 +405,8 @@ const handleBatchDelete = () => {
       v-model="assignVisible"
       :title="`分配角色（${assignTarget?.name ?? ''}）`"
       width="480px"
-      :submit="submitAssign"
+      :confirm-loading="assignSubmitting"
+      @confirm="handleAssignConfirm"
     >
       <ProForm
         ref="assignRef"

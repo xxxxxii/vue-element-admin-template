@@ -8,6 +8,7 @@ export default {
   'menu.apiDemo': '接口示例',
   'menu.proDemo': '组件封装',
   'menu.commonComponents': '通用组件',
+  'menu.documentation': '文档中心',
   'menu.system': '系统管理',
   'menu.systemUser': '用户管理',
   'menu.systemRole': '角色管理',
@@ -27,8 +28,8 @@ export default {
   'layout.toDark': '切换到暗黑模式',
   'layout.toLight': '切换到亮色模式',
   'layout.settings': '系统配置',
-  'layout.mockOn': '已启用 Mock 数据',
-  'layout.mockOff': '已切换为真实接口，刷新页面后生效',
+  'layout.mockOn': '已启用 Mock 数据，刷新或重新查询后生效',
+  'layout.mockOff': '已切换为真实接口，刷新或重新查询后生效',
 
   // 页签
   'tags.refresh': '刷新',
@@ -47,6 +48,8 @@ export default {
   'settings.layoutSide': '侧边布局',
   'settings.layoutTop': '顶部布局',
   'settings.layoutMix': '混合布局',
+  'settings.showBreadcrumb': '显示面包屑导航',
+  'settings.showTagsView': '显示顶部路由标签',
   'settings.language': '语言',
   'settings.languageZh': '中文',
   'settings.languageEn': 'English',

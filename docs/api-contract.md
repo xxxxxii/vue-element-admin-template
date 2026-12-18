@@ -1,6 +1,6 @@
 # 接口契约（Backend API Contract）
 
-前端当前以 `axios-mock-adapter` 模拟服务端（见 `src/mock/`），本文件以 mock 的实际行为为基线整理契约，后端按此实现即可直接替换。
+开发环境的 Vite 中间件会为带 `X-Use-Mock: true` 请求提供 Mock 响应（逻辑位于 `src/mock/`）；本文件以 Mock 的实际行为为基线整理契约，后端按此实现即可直接替换。
 
 ## 1. 通用约定
 

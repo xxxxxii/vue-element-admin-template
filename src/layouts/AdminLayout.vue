@@ -62,9 +62,13 @@ const reloadView = () => {
         :collapse="isCollapse"
         @update:collapse="isCollapse = $event"
       />
-      <TagsView @refresh="reloadView" />
+      <TagsView v-if="settings.showTagsView" @refresh="reloadView" />
       <el-main class="main">
-        <router-view :key="viewKey" />
+        <router-view v-slot="{ Component }">
+          <Transition name="page-transition" mode="out-in">
+            <component :is="Component" :key="`${route.fullPath}:${viewKey}`" />
+          </Transition>
+        </router-view>
       </el-main>
     </el-container>
   </el-container>
@@ -97,9 +101,13 @@ const reloadView = () => {
         </el-menu>
       </el-aside>
       <el-container direction="vertical">
-        <TagsView @refresh="reloadView" />
+        <TagsView v-if="settings.showTagsView" @refresh="reloadView" />
         <el-main class="main">
-          <router-view :key="viewKey" />
+          <router-view v-slot="{ Component }">
+            <Transition name="page-transition" mode="out-in">
+              <component :is="Component" :key="`${route.fullPath}:${viewKey}`" />
+            </Transition>
+          </router-view>
         </el-main>
       </el-container>
     </el-container>
@@ -177,8 +185,33 @@ const reloadView = () => {
 }
 
 .main {
-  background-color: var(--el-bg-color-page);
+  background-color: var(--el-bg-color);
   padding: var(--app-content-padding);
   overflow-y: auto;
+}
+
+.page-transition-enter-active,
+.page-transition-leave-active {
+  transition:
+    opacity 0.14s ease,
+    transform 0.14s ease;
+}
+
+.page-transition-enter-from,
+.page-transition-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-transition-enter-active,
+  .page-transition-leave-active {
+    transition-duration: 0.01ms;
+  }
+
+  .page-transition-enter-from,
+  .page-transition-leave-to {
+    transform: none;
+  }
 }
 </style>

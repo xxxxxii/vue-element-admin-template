@@ -1,7 +1,8 @@
-import type { default as MockAdapter } from 'axios-mock-adapter'
-
 import type { ApiResult } from '@/utils/request'
 import type { MenuItem, MenuQuery } from '@/api/types'
+import { documentationFiles } from '../utils/documentation'
+
+import { withMockDelay } from './utils'
 
 const ok = <T>(data: T): ApiResult<T> => ({ code: 0, message: 'ok', data })
 
@@ -293,6 +294,28 @@ const seed: MenuItem[] = [
     sort: 8,
     status: 1,
   },
+  {
+    id: 9,
+    parentId: 0,
+    title: '文档中心',
+    path: '/docs',
+    icon: 'Document',
+    permission: '',
+    type: 'catalog',
+    sort: 9,
+    status: 1,
+  },
+  ...documentationFiles.map((document, index): MenuItem => ({
+    id: 300 + index,
+    parentId: 9,
+    title: document.title,
+    path: `/docs/${document.slug}`,
+    icon: '',
+    permission: `docs:${document.slug.replaceAll('/', ':')}`,
+    type: 'menu',
+    sort: index + 1,
+    status: 1,
+  })),
 ]
 
 let menus: MenuItem[] = [...seed]
@@ -377,25 +400,29 @@ const validateButton = (id: number, body: Partial<MenuItem>, type: string): stri
   return undefined
 }
 
-export function setupMenuMock(mock: MockAdapter): void {
-  // 树形列表
-  mock.onGet(/\/menus/).reply((config) => {
-    const { keyword = '', status = '' } = (config.params || {}) as MenuQuery
+export async function handleMenuMock(request: Request): Promise<ApiResult | null> {
+  const { pathname, searchParams } = new URL(request.url)
+
+  if (request.method === 'GET' && pathname.endsWith('/menus')) {
+    const params = searchParams
+    const keyword = params.get('keyword') || ''
+    const statusValue = params.get('status') || ''
+    const status: MenuQuery['status'] = statusValue === '' ? '' : Number(statusValue)
     const tree = filterTree(buildTree(menus), keyword, status)
-    return [200, ok(tree)]
-  })
+    return withMockDelay(ok(tree))
+  }
 
   // 新增
-  mock.onPost(/\/menus$/).reply((config) => {
-    const body = JSON.parse(config.data) as Partial<MenuItem>
+  if (request.method === 'POST' && pathname.endsWith('/menus')) {
+    const body = (await request.json()) as Partial<MenuItem>
     const type = body.type ?? 'menu'
     const buttonError = validateButton(-1, body, type)
-    if (buttonError) return [200, { code: 1006, message: buttonError, data: null }]
+    if (buttonError) return withMockDelay({ code: 1006, message: buttonError, data: null })
     if (body.permission && menus.some((m) => m.permission === body.permission)) {
-      return [200, { code: 1009, message: `权限标识「${body.permission}」已存在`, data: null }]
+      return withMockDelay({ code: 1009, message: `权限标识「${body.permission}」已存在`, data: null })
     }
     if (body.path && menus.some((m) => m.path === body.path)) {
-      return [200, { code: 1003, message: `路由地址「${body.path}」已存在`, data: null }]
+      return withMockDelay({ code: 1003, message: `路由地址「${body.path}」已存在`, data: null })
     }
     const item: MenuItem = {
       id: ++seq,
@@ -409,43 +436,44 @@ export function setupMenuMock(mock: MockAdapter): void {
       status: body.status ?? 1,
     }
     menus.push(item)
-    return [200, ok(item)]
-  })
+    return withMockDelay(ok(item))
+  }
 
   // 更新
-  mock.onPut(/\/menus\/\d+/).reply((config) => {
-    const id = getIdFromUrl(config.url || '')
-    const body = JSON.parse(config.data) as Partial<MenuItem>
+  const id = getIdFromUrl(pathname)
+  if (request.method === 'PUT' && id) {
+    const body = (await request.json()) as Partial<MenuItem>
     const current = menus.find((m) => m.id === id)
     const type = body.type ?? current?.type ?? 'menu'
     if (body.parentId === id) {
-      return [200, { code: 1004, message: '上级菜单不能选择自己', data: null }]
+      return withMockDelay({ code: 1004, message: '上级菜单不能选择自己', data: null })
     }
     if (body.parentId && isDescendant(id, body.parentId)) {
-      return [200, { code: 1004, message: '上级菜单不能选择自己的子级', data: null }]
+      return withMockDelay({ code: 1004, message: '上级菜单不能选择自己的子级', data: null })
     }
     const buttonError = validateButton(id, body, type)
-    if (buttonError) return [200, { code: 1006, message: buttonError, data: null }]
+    if (buttonError) return withMockDelay({ code: 1006, message: buttonError, data: null })
     if (body.permission && menus.some((m) => m.permission === body.permission && m.id !== id)) {
-      return [200, { code: 1009, message: `权限标识「${body.permission}」已存在`, data: null }]
+      return withMockDelay({ code: 1009, message: `权限标识「${body.permission}」已存在`, data: null })
     }
     if (body.path && menus.some((m) => m.path === body.path && m.id !== id)) {
-      return [200, { code: 1003, message: `路由地址「${body.path}」已存在`, data: null }]
+      return withMockDelay({ code: 1003, message: `路由地址「${body.path}」已存在`, data: null })
     }
     const normalized: Partial<MenuItem> = type === 'button' ? { ...body, path: '', icon: '' } : body
     menus = menus.map((m) => (m.id === id ? { ...m, ...normalized } : m))
     // 平铺存储不保留 children，避免前端把树结构回写造成重复子级
     menus.forEach((m) => delete m.children)
-    return [200, ok(menus.find((m) => m.id === id) as MenuItem)]
-  })
+    return withMockDelay(ok(menus.find((m) => m.id === id) as MenuItem))
+  }
 
   // 删除：存在子级时拒绝
-  mock.onDelete(/\/menus\/\d+/).reply((config) => {
-    const id = getIdFromUrl(config.url || '')
+  if (request.method === 'DELETE' && id) {
     if (menus.some((m) => m.parentId === id)) {
-      return [200, { code: 1005, message: '请先删除该菜单下的子菜单', data: null }]
+      return withMockDelay({ code: 1005, message: '请先删除该菜单下的子菜单', data: null })
     }
     menus = menus.filter((m) => m.id !== id)
-    return [200, ok(null)]
-  })
+    return withMockDelay(ok(null))
+  }
+
+  return null
 }

@@ -254,10 +254,6 @@
    响应式
    ============================================================ */
 @media (max-width: 768px) {
-  :root {
-    --app-content-padding: 16px;
-  }
-
   .page-title {
     font-size: 18px;
   }
