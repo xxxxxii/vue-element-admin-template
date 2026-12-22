@@ -7,6 +7,7 @@ import {
   type AmapMap,
   type ResolvedMapVisualOptions,
   type ScreenMapApi,
+  type ScreenMapMarker,
   type ScreenMapVisualOptions,
 } from '../map-api'
 import { difference, type Pair, type Polygon } from 'polygon-clipping'
@@ -21,6 +22,7 @@ interface AmapOverlay {
 interface AmapNamespace {
   Map: new (container: HTMLElement, options: Record<string, unknown>) => AmapMap
   Polygon: new (options: Record<string, unknown>) => AmapOverlay
+  Marker: new (options: Record<string, unknown>) => AmapOverlay
 }
 
 interface RegionGeometry {
@@ -159,6 +161,7 @@ let amap: AmapNamespace | null = null
 let map: AmapMap | null = null
 let overlays: AmapOverlay[] = []
 let fitOverlays: AmapOverlay[] = []
+let markerOverlays: AmapOverlay[] = []
 let resizeObserver: ResizeObserver | null = null
 let initToken = 0
 let regionToken = 0
@@ -203,6 +206,59 @@ function clearOverlays(): void {
   overlays.forEach((overlay) => map?.remove(overlay))
   overlays = []
   fitOverlays = []
+}
+
+function clearMarkerOverlays(): void {
+  markerOverlays.forEach((overlay) => map?.remove(overlay))
+  markerOverlays = []
+}
+
+const escapeHtml = (value: string): string =>
+  value.replace(/[&<>"']/g, (char) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }
+    return entities[char] ?? char
+  })
+
+/** 生成标记点的 HTML 内容：名称 + 数值气泡，底部圆点落在坐标上 */
+function buildMarkerContent(marker: ScreenMapMarker): string {
+  const color = marker.color || '#4fd1ff'
+  const name = escapeHtml(marker.name ?? '')
+  const value = marker.value === undefined || marker.value === null ? '' : escapeHtml(String(marker.value))
+  const valueHtml = value
+    ? `<span style="color:${color};font-size:12px;font-weight:700;font-family:'DIN Alternate','Helvetica Neue',monospace;">${value}</span>`
+    : ''
+  return `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;">
+    <div style="display:flex;align-items:center;gap:6px;padding:2px 8px;white-space:nowrap;background:rgba(6,18,34,0.85);border:1px solid ${color}66;border-radius:10px;box-shadow:0 0 10px ${color}55;">
+      <span style="color:#eaf4ff;font-size:12px;">${name}</span>${valueHtml}
+    </div>
+    <span style="width:8px;height:8px;border-radius:50%;background:${color};box-shadow:0 0 8px ${color};"></span>
+  </div>`
+}
+
+/** 绘制数据标记点，覆盖上一次的标记 */
+function renderMarkers(markers: ScreenMapMarker[]): void {
+  if (!map || !amap) return
+  clearMarkerOverlays()
+  const instance = map
+  const ns = amap
+  markers.forEach((marker) => {
+    if (!Number.isFinite(marker.lng) || !Number.isFinite(marker.lat)) return
+    const overlay = new ns.Marker({
+      position: [marker.lng, marker.lat],
+      anchor: 'bottom-center',
+      zIndex: 120,
+      bubble: true,
+      content: buildMarkerContent(marker),
+    })
+    instance.add(overlay)
+    markerOverlays.push(overlay)
+  })
 }
 
 /** 计算区域整体中心点，用于按缩放比例重新定位 */
@@ -350,6 +406,7 @@ function applyView(config: ResolvedMapVisualOptions): void {
 function destroyMap(): void {
   resizeObserver?.disconnect()
   resizeObserver = null
+  clearMarkerOverlays()
   clearOverlays()
   map?.destroy()
   map = null
@@ -458,6 +515,8 @@ const mapApi: ScreenMapApi = {
   getOptions: () => visual.value,
   getInstance: () => map,
   isAvailable: () => map !== null,
+  setMarkers: (markers) => renderMarkers(markers),
+  clearMarkers: () => clearMarkerOverlays(),
 }
 
 onMounted(() => {

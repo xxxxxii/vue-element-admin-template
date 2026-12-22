@@ -47,6 +47,10 @@ export interface ScreenZone {
     title: string
     background: string
     navigateTo: ScreenNavigate
+    /** 不使用区域样式（边框、背景、装饰角标、内边距），由组件自身样式决定外观 */
+    plain?: boolean
+    /** 区域列宽（px），全屏地图布局的左右列生效；未设置时跟随组件宽度 */
+    width?: number | null
   }
 }
 

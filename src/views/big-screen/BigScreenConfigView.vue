@@ -1,21 +1,42 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, type CSSProperties } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { Bottom, Box, Close, CopyDocument, LocationInformation, Plus, Top } from '@element-plus/icons-vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  provide,
+  ref,
+  watch,
+  type CSSProperties,
+  type Directive,
+} from "vue";
+import { useRouter } from "vue-router";
+import { ElMessage, ElMessageBox } from "element-plus";
+import {
+  Bottom,
+  Box,
+  Close,
+  CopyDocument,
+  LocationInformation,
+  Plus,
+  Top,
+} from "@element-plus/icons-vue";
 
-import AppLoading from '@/components/AppLoading.vue'
-import BigScreenRenderer from './components/BigScreenRenderer.vue'
+import AppLoading from "@/components/AppLoading.vue";
+import BigScreenRenderer from "./components/BigScreenRenderer.vue";
 import {
   customComponents,
+  hasOwnHeight,
+  isDockBottom,
   loadCustomComponents,
   presetComponents,
   resolveScreenComponent,
   type CustomComponentDefinition,
   type PresetComponentDefinition,
-} from './component-registry'
-import { bigScreenModeLabel } from './config'
-import { withAlpha } from './color'
+} from "./component-registry";
+import { bigScreenModeLabel } from "./config";
+import { withAlpha } from "./color";
+import { createScreenMapRegistry, screenMapKey } from "./map-api";
 import {
   getBooleanOption,
   getComponentOptions,
@@ -24,7 +45,7 @@ import {
   getStringOption,
   resetComponentOptions,
   setOptionValue,
-} from './component-options'
+} from "./component-options";
 import {
   cloneBigScreen,
   createBigScreen,
@@ -36,6 +57,7 @@ import {
   createVersionFromCurrent,
   getScreenVersion,
   getTemplateZoneCount,
+  getZoneColumnPercent,
   layoutTemplates,
   markVersionEnabled,
   markVersionPublished,
@@ -44,8 +66,8 @@ import {
   removeScreenVersion,
   switchScreenVersion,
   syncCurrentVersion,
-} from './model'
-import { bigScreenRepository } from './repository'
+} from "./model";
+import { bigScreenRepository } from "./repository";
 import type {
   BigScreen,
   ScreenComponent,
@@ -54,740 +76,914 @@ import type {
   ScreenTemplate,
   ScreenVersion,
   ScreenZone,
-} from './types'
+} from "./types";
 
-type ComponentDefinition = PresetComponentDefinition | CustomComponentDefinition
-type SelectedZoneType = 'header' | 'body' | 'map'
+type ComponentDefinition = PresetComponentDefinition | CustomComponentDefinition;
+type SelectedZoneType = "header" | "body" | "map";
 
-const DISPLAY_ROUTE = '/big-screen-display'
-const DRAG_MIME = 'application/x-big-screen-component'
+const DISPLAY_ROUTE = "/big-screen-display";
+const DRAG_MIME = "application/x-big-screen-component";
 
-const router = useRouter()
-const loading = ref(false)
-const saving = ref(false)
-const screenList = ref<BigScreen[]>([])
-const currentScreenId = ref('')
-const draft = ref<BigScreen | null>(null)
-const selectedZoneType = ref<SelectedZoneType>('body')
-const selectedZoneIndex = ref(0)
-const customSearchKey = ref('')
-const previewVisible = ref(false)
-const previewReady = ref(false)
-const previewScreen = ref<BigScreen | null>(null)
-const versionDialogVisible = ref(false)
-const importInputRef = ref<HTMLInputElement | null>(null)
+const router = useRouter();
+// 画布内的地图同样注册地图 API，便于在编辑态直接看到组件绘制的标记
+provide(screenMapKey, createScreenMapRegistry());
+const loading = ref(false);
+const saving = ref(false);
+const screenList = ref<BigScreen[]>([]);
+const currentScreenId = ref("");
+const draft = ref<BigScreen | null>(null);
+const selectedZoneType = ref<SelectedZoneType>("body");
+const selectedZoneIndex = ref(0);
+const customSearchKey = ref("");
+const previewVisible = ref(false);
+const previewReady = ref(false);
+const previewScreen = ref<BigScreen | null>(null);
+const versionDialogVisible = ref(false);
+const importInputRef = ref<HTMLInputElement | null>(null);
 
 const currentVersion = computed<ScreenVersion | null>(() =>
   draft.value ? getScreenVersion(draft.value, draft.value.version) : null,
-)
+);
 
 const filteredCustomComponents = computed(() => {
-  const keyword = customSearchKey.value.trim().toLocaleLowerCase()
-  if (!keyword) return customComponents.value
+  const keyword = customSearchKey.value.trim().toLocaleLowerCase();
+  if (!keyword) return customComponents.value;
   return customComponents.value.filter(
     (component) =>
       component.label.toLocaleLowerCase().includes(keyword) ||
       component.name.toLocaleLowerCase().includes(keyword),
-  )
-})
+  );
+});
 
 const selectedZone = computed<ScreenZone | null>(() => {
-  if (selectedZoneType.value !== 'body') return null
-  return draft.value?.zones[selectedZoneIndex.value] ?? null
-})
+  if (selectedZoneType.value !== "body") return null;
+  return draft.value?.zones[selectedZoneIndex.value] ?? null;
+});
 
 const selectedComponents = computed<ScreenComponent[]>(() => {
-  if (!draft.value) return []
-  if (selectedZoneType.value === 'header') {
-    return draft.value.headerZone.component ? [draft.value.headerZone.component] : []
+  if (!draft.value) return [];
+  if (selectedZoneType.value === "header") {
+    return draft.value.headerZone.component ? [draft.value.headerZone.component] : [];
   }
-  if (selectedZoneType.value === 'map') {
-    return draft.value.mapZone.component ? [draft.value.mapZone.component] : []
+  if (selectedZoneType.value === "map") {
+    return draft.value.mapZone.component ? [draft.value.mapZone.component] : [];
   }
-  return selectedZone.value?.components ?? []
-})
+  return selectedZone.value?.components ?? [];
+});
 
 const selectedZoneLabel = computed(() => {
-  if (selectedZoneType.value === 'header') return '头部区域'
-  if (selectedZoneType.value === 'map') return '地图背景'
-  return `区域 ${selectedZoneIndex.value + 1}`
-})
+  if (selectedZoneType.value === "header") return "头部区域";
+  if (selectedZoneType.value === "map") return "地图背景";
+  return `区域 ${selectedZoneIndex.value + 1}`;
+});
 
 const showCanvasMap = computed(() => {
-  const mapZone = draft.value?.mapZone
-  if (!mapZone?.component) return false
-  return mapZone.config.fullscreen || draft.value?.template === 'map'
-})
+  const mapZone = draft.value?.mapZone;
+  if (!mapZone?.component) return false;
+  return mapZone.config.fullscreen || draft.value?.template === "map";
+});
 
 const headerCanvasStyle = computed<CSSProperties>(() => {
-  const config = draft.value?.headerZone.config
-  if (config?.heightMode !== 'fixed') return {}
-  return { height: `${config.height}px`, minHeight: `${config.height}px`, flex: 'none' }
-})
+  const screen = draft.value;
+  const config = screen?.headerZone.config;
+  const style: CSSProperties = {};
+  if (config?.heightMode === "fixed") {
+    style.height = `${config.height}px`;
+    style.minHeight = `${config.height}px`;
+    style.flex = "none";
+  }
+  const mapConfig = screen?.mapZone.config;
+  if (mapConfig?.fullscreen) {
+    style.background = `rgb(12 26 46 / ${mapConfig.contentOpacity})`;
+    style.backdropFilter = "blur(2px)";
+  }
+  return style;
+});
+
+/** 画布按真实屏幕尺寸渲染后整体缩放，保证组件字号、间距与展示页比例一致 */
+const MAX_CANVAS_HEIGHT = 680;
+/** 窗口很窄时不再继续缩小，改为出现滚动条，避免画布小到无法编辑 */
+const MIN_CANVAS_WIDTH = 720;
+const canvasScrollRef = ref<HTMLElement | null>(null);
+const canvasScale = ref(1);
+let canvasResizeObserver: ResizeObserver | null = null;
+
+function updateCanvasScale(): void {
+  const screen = draft.value;
+  const width = canvasScrollRef.value?.clientWidth ?? 0;
+  if (!screen || width <= 0) return;
+  const fitScale = Math.min(
+    Math.max(320, width - 6) / screen.screenWidth,
+    MAX_CANVAS_HEIGHT / screen.screenHeight,
+  );
+  const minScale = Math.min(1, MIN_CANVAS_WIDTH / screen.screenWidth);
+  canvasScale.value = Math.max(fitScale, minScale);
+}
+
+const canvasStageStyle = computed<CSSProperties>(() => {
+  const screen = draft.value;
+  if (!screen) return {};
+  return {
+    width: `${screen.screenWidth * canvasScale.value}px`,
+    height: `${screen.screenHeight * canvasScale.value}px`,
+  };
+});
 
 const canvasStyle = computed<CSSProperties>(() => {
-  if (!draft.value) return {}
-  return { aspectRatio: `${draft.value.screenWidth} / ${draft.value.screenHeight}` }
-})
+  const screen = draft.value;
+  if (!screen) return {};
+  return {
+    width: `${screen.screenWidth}px`,
+    height: `${screen.screenHeight}px`,
+    transform: `scale(${canvasScale.value})`,
+    transformOrigin: "top left",
+    // 编辑态标记（序号、操作按钮）按反向比例缩放，保持可读
+    "--canvas-inverse-scale": String(1 / canvasScale.value),
+  };
+});
+
+watch(
+  () => [draft.value?.screenWidth, draft.value?.screenHeight],
+  () => {
+    void nextTick(updateCanvasScale);
+  },
+  { immediate: true },
+);
+
+/** 绝对定位贴底的组件自身高度不撑开槽位，这里按组件真实高度回填槽位，让删除按钮贴在组件右上角 */
+const dockObserver = new ResizeObserver((entries) => {
+  for (const entry of entries) {
+    const target = entry.target as HTMLElement;
+    const slot = target.parentElement;
+    if (!slot || !slot.classList.contains("canvas-component")) continue;
+    slot.style.height = `${target.offsetHeight}px`;
+  }
+});
+const dockedTargets = new Map<HTMLElement, Element>();
+
+const vDockHeight: Directive<HTMLElement, boolean> = {
+  mounted(el, binding) {
+    if (!binding.value) return;
+    const target = el.firstElementChild;
+    if (!target) return;
+    dockedTargets.set(el, target);
+    dockObserver.observe(target);
+  },
+  unmounted(el) {
+    const target = dockedTargets.get(el);
+    if (!target) return;
+    dockObserver.unobserve(target);
+    dockedTargets.delete(el);
+  },
+};
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error ? error.message : String(error);
 }
 
 function isDialogCancel(error: unknown): boolean {
-  return error === 'cancel' || error === 'close'
+  return error === "cancel" || error === "close";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function resetSelection(): void {
-  selectedZoneType.value = 'body'
-  selectedZoneIndex.value = 0
+  selectedZoneType.value = "body";
+  selectedZoneIndex.value = 0;
 }
 
 function setDraft(screen: BigScreen | null): void {
-  draft.value = screen ? cloneBigScreen(screen) : null
-  currentScreenId.value = screen?.id ?? ''
-  previewVisible.value = false
-  previewScreen.value = null
-  resetSelection()
+  draft.value = screen ? cloneBigScreen(screen) : null;
+  currentScreenId.value = screen?.id ?? "";
+  previewVisible.value = false;
+  previewScreen.value = null;
+  resetSelection();
 }
 
 function enforceSingleMainScreen(screens: BigScreen[]): BigScreen[] {
-  const result = screens.map(cloneBigScreen)
-  let mainScreenFound = false
+  const result = screens.map(cloneBigScreen);
+  let mainScreenFound = false;
   for (const screen of result) {
-    if (!screen.isMainScreen) continue
-    if (mainScreenFound) screen.isMainScreen = false
-    else mainScreenFound = true
+    if (!screen.isMainScreen) continue;
+    if (mainScreenFound) screen.isMainScreen = false;
+    else mainScreenFound = true;
   }
-  return result
+  return result;
 }
 
 function handleScreenChange(screenId: string): void {
-  const screen = screenList.value.find((item) => item.id === screenId)
-  if (screen) setDraft(screen)
+  const screen = screenList.value.find((item) => item.id === screenId);
+  if (screen) setDraft(screen);
 }
 
 function collectScreens(): BigScreen[] | null {
-  const screens = screenList.value.map(cloneBigScreen)
-  if (!draft.value) return screens
+  const screens = screenList.value.map(cloneBigScreen);
+  if (!draft.value) return screens;
 
-  const name = draft.value.name.trim()
+  const name = draft.value.name.trim();
   if (!name) {
-    ElMessage.warning('大屏名称不能为空')
-    return null
+    ElMessage.warning("大屏名称不能为空");
+    return null;
   }
   if (screens.some((screen) => screen.id !== draft.value?.id && screen.name.trim() === name)) {
-    ElMessage.warning('大屏名称已存在')
-    return null
+    ElMessage.warning("大屏名称已存在");
+    return null;
   }
 
-  const snapshot = cloneBigScreen(draft.value)
-  snapshot.name = name
-  syncCurrentVersion(snapshot)
+  const snapshot = cloneBigScreen(draft.value);
+  snapshot.name = name;
+  syncCurrentVersion(snapshot);
   if (snapshot.isMainScreen) {
-    for (const screen of screens) screen.isMainScreen = false
+    for (const screen of screens) screen.isMainScreen = false;
   }
 
-  const index = screens.findIndex((screen) => screen.id === snapshot.id)
-  if (index === -1) screens.push(snapshot)
-  else screens[index] = snapshot
-  return screens
+  const index = screens.findIndex((screen) => screen.id === snapshot.id);
+  if (index === -1) screens.push(snapshot);
+  else screens[index] = snapshot;
+  return screens;
 }
 
 /** 把当前草稿写回列表（主屏只保留一个），用于版本状态变化后同步下拉/跳转数据 */
 function replaceDraftInList(): void {
-  if (!draft.value) return
-  const snapshot = cloneBigScreen(draft.value)
-  const index = screenList.value.findIndex((item) => item.id === snapshot.id)
+  if (!draft.value) return;
+  const snapshot = cloneBigScreen(draft.value);
+  const index = screenList.value.findIndex((item) => item.id === snapshot.id);
   const screens =
     index === -1
       ? [...screenList.value, snapshot]
-      : screenList.value.map((item) => (item.id === snapshot.id ? snapshot : item))
-  screenList.value = enforceSingleMainScreen(screens)
+      : screenList.value.map((item) => (item.id === snapshot.id ? snapshot : item));
+  screenList.value = enforceSingleMainScreen(screens);
 }
 
-async function runPersist(action: () => Promise<boolean>, successMessage: string): Promise<boolean> {
-  saving.value = true
+async function runPersist(
+  action: () => Promise<boolean>,
+  successMessage: string,
+): Promise<boolean> {
+  saving.value = true;
   try {
-    const synced = await action()
-    if (synced) ElMessage.success(successMessage)
-    else ElMessage.warning(`${successMessage}，已保存到本地缓存，但未能同步 screens.json`)
-    return true
+    const synced = await action();
+    if (synced) ElMessage.success(successMessage);
+    else ElMessage.warning(`${successMessage}，已保存到本地缓存，但未能同步 screens.json`);
+    return true;
   } catch (error) {
-    ElMessage.error(`保存失败：${getErrorMessage(error)}`)
-    return false
+    ElMessage.error(`保存失败：${getErrorMessage(error)}`);
+    return false;
   } finally {
-    saving.value = false
+    saving.value = false;
   }
 }
 
 async function handleNewScreen(): Promise<void> {
-  let name: string
+  let name: string;
   try {
-    const result = await ElMessageBox.prompt('请输入大屏名称', '新建大屏', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      inputPlaceholder: '请输入非空且唯一的名称',
+    const result = await ElMessageBox.prompt("请输入大屏名称", "新建大屏", {
+      confirmButtonText: "确定",
+      cancelButtonText: "取消",
+      inputPlaceholder: "请输入非空且唯一的名称",
       inputValidator: (value: string) => {
-        const normalizedName = value?.trim() ?? ''
-        if (!normalizedName) return '大屏名称不能为空'
+        const normalizedName = value?.trim() ?? "";
+        if (!normalizedName) return "大屏名称不能为空";
         if (screenList.value.some((screen) => screen.name.trim() === normalizedName)) {
-          return '大屏名称已存在'
+          return "大屏名称已存在";
         }
-        return true
+        return true;
       },
-    })
-    name = result.value.trim()
+    });
+    name = result.value.trim();
   } catch (error) {
-    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error))
-    return
+    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error));
+    return;
   }
 
-  const screen = createBigScreen(name)
-  screenList.value = [...screenList.value, cloneBigScreen(screen)]
-  setDraft(screen)
-  await runPersist(() => bigScreenRepository.createScreen(cloneBigScreen(screen)), '新建大屏成功')
+  const screen = createBigScreen(name);
+  screenList.value = [...screenList.value, cloneBigScreen(screen)];
+  setDraft(screen);
+  await runPersist(() => bigScreenRepository.createScreen(cloneBigScreen(screen)), "新建大屏成功");
 }
 
 async function handleDeleteScreen(): Promise<void> {
-  if (!draft.value) return
+  if (!draft.value) return;
   try {
-    await ElMessageBox.confirm(`确定删除大屏「${draft.value.name}」吗？此操作不可恢复。`, '删除确认', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
+    await ElMessageBox.confirm(
+      `确定删除大屏「${draft.value.name}」吗？此操作不可恢复。`,
+      "删除确认",
+      {
+        confirmButtonText: "删除",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    );
   } catch (error) {
-    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error))
-    return
+    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error));
+    return;
   }
 
-  const deletedId = draft.value.id
-  const screens = screenList.value.filter((screen) => screen.id !== deletedId)
-  screenList.value = screens
-  setDraft(screens[0] ?? null)
-  await runPersist(() => bigScreenRepository.deleteScreen(deletedId), '删除成功')
+  const deletedId = draft.value.id;
+  const screens = screenList.value.filter((screen) => screen.id !== deletedId);
+  screenList.value = screens;
+  setDraft(screens[0] ?? null);
+  await runPersist(() => bigScreenRepository.deleteScreen(deletedId), "删除成功");
 }
 
 async function handleSave(): Promise<void> {
   if (!draft.value) {
-    ElMessage.warning('请先选择或新建大屏')
-    return
+    ElMessage.warning("请先选择或新建大屏");
+    return;
   }
-  const screens = collectScreens()
-  if (!screens) return
-  screenList.value = screens
-  const snapshot = screens.find((screen) => screen.id === draft.value?.id)
-  if (!snapshot) return
-  await runPersist(() => bigScreenRepository.updateScreen(snapshot), '配置保存成功')
+  const screens = collectScreens();
+  if (!screens) return;
+  screenList.value = screens;
+  const snapshot = screens.find((screen) => screen.id === draft.value?.id);
+  if (!snapshot) return;
+  await runPersist(() => bigScreenRepository.updateScreen(snapshot), "配置保存成功");
 }
 
 function handleVersionChange(version: string): void {
-  if (!draft.value) return
-  switchScreenVersion(draft.value, version)
-  resetSelection()
+  if (!draft.value) return;
+  switchScreenVersion(draft.value, version);
+  resetSelection();
 }
 
 function openVersionDialog(): void {
-  if (!draft.value) return
-  syncCurrentVersion(draft.value)
-  versionDialogVisible.value = true
+  if (!draft.value) return;
+  syncCurrentVersion(draft.value);
+  versionDialogVisible.value = true;
 }
 
 async function handleCreateVersion(): Promise<void> {
-  if (!draft.value) return
-  let versionName: string
+  if (!draft.value) return;
+  let versionName: string;
   try {
-    const result = await ElMessageBox.prompt('请输入新版本号，创建后基于当前编辑内容复制', '新建版本', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      inputValue: nextVersionName(draft.value.versions),
-      inputValidator: (value: string) => {
-        const normalized = value?.trim() ?? ''
-        if (!normalized) return '版本号不能为空'
-        if (!/^[\w.-]{1,20}$/.test(normalized)) return '仅支持字母、数字、点、下划线和中划线（1-20 个字符）'
-        if (draft.value?.versions.some((item) => item.version === normalized)) return '版本号已存在'
-        return true
+    const result = await ElMessageBox.prompt(
+      "请输入新版本号，创建后基于当前编辑内容复制",
+      "新建版本",
+      {
+        confirmButtonText: "确定",
+        cancelButtonText: "取消",
+        inputValue: nextVersionName(draft.value.versions),
+        inputValidator: (value: string) => {
+          const normalized = value?.trim() ?? "";
+          if (!normalized) return "版本号不能为空";
+          if (!/^[\w.-]{1,20}$/.test(normalized))
+            return "仅支持字母、数字、点、下划线和中划线（1-20 个字符）";
+          if (draft.value?.versions.some((item) => item.version === normalized))
+            return "版本号已存在";
+          return true;
+        },
       },
-    })
-    versionName = result.value.trim()
+    );
+    versionName = result.value.trim();
   } catch (error) {
-    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error))
-    return
+    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error));
+    return;
   }
 
-  createVersionFromCurrent(draft.value, versionName)
-  switchScreenVersion(draft.value, versionName)
-  replaceDraftInList()
-  resetSelection()
-  ElMessage.success(`已创建版本 ${versionName}，编辑后请保存并发布`)
+  createVersionFromCurrent(draft.value, versionName);
+  switchScreenVersion(draft.value, versionName);
+  replaceDraftInList();
+  resetSelection();
+  ElMessage.success(`已创建版本 ${versionName}，编辑后请保存并发布`);
 }
 
 function handleEditVersion(version: string): void {
-  if (!draft.value) return
-  switchScreenVersion(draft.value, version)
-  resetSelection()
-  versionDialogVisible.value = false
+  if (!draft.value) return;
+  switchScreenVersion(draft.value, version);
+  resetSelection();
+  versionDialogVisible.value = false;
 }
 
 async function publishVersion(version: string): Promise<void> {
-  if (!draft.value) return
-  markVersionPublished(draft.value, version)
-  replaceDraftInList()
+  if (!draft.value) return;
+  markVersionPublished(draft.value, version);
+  replaceDraftInList();
   await runPersist(
     () => bigScreenRepository.publishVersion(cloneBigScreen(draft.value!), version),
     `版本 ${version} 已发布并启用`,
-  )
+  );
 }
 
 async function enableVersion(version: string): Promise<void> {
-  if (!draft.value) return
+  if (!draft.value) return;
   if (!markVersionEnabled(draft.value, version)) {
-    ElMessage.warning(`版本 ${version} 尚未发布，请先发布`)
-    return
+    ElMessage.warning(`版本 ${version} 尚未发布，请先发布`);
+    return;
   }
-  replaceDraftInList()
+  replaceDraftInList();
   await runPersist(
     () => bigScreenRepository.enableVersion(cloneBigScreen(draft.value!), version),
     `已启用版本 ${version}`,
-  )
+  );
 }
 
 async function removeVersion(version: string): Promise<void> {
-  if (!draft.value) return
+  if (!draft.value) return;
   if (draft.value.versions.length <= 1) {
-    ElMessage.warning('至少保留一个版本')
-    return
+    ElMessage.warning("至少保留一个版本");
+    return;
   }
   try {
-    await ElMessageBox.confirm(`确定删除版本「${version}」吗？`, '删除版本', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
+    await ElMessageBox.confirm(`确定删除版本「${version}」吗？`, "删除版本", {
+      confirmButtonText: "删除",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
   } catch (error) {
-    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error))
-    return
+    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error));
+    return;
   }
 
-  if (!removeScreenVersion(draft.value, version)) return
-  replaceDraftInList()
-  resetSelection()
+  if (!removeScreenVersion(draft.value, version)) return;
+  replaceDraftInList();
+  resetSelection();
   await runPersist(
     () => bigScreenRepository.updateScreen(cloneBigScreen(draft.value!)),
     `版本 ${version} 已删除`,
-  )
+  );
 }
 
 async function handlePublish(): Promise<void> {
-  if (!draft.value) return
-  await publishVersion(draft.value.version)
+  if (!draft.value) return;
+  await publishVersion(draft.value.version);
 }
 
 function formatTime(value?: string): string {
-  return value ? new Date(value).toLocaleString() : '—'
+  return value ? new Date(value).toLocaleString() : "—";
 }
 
 function selectTemplate(template: ScreenTemplate): void {
-  if (!draft.value || draft.value.template === template) return
-  const zoneCount = getTemplateZoneCount(template)
-  const zones = draft.value.zones.slice(0, zoneCount)
-  if (zones.length < zoneCount) zones.push(...createDefaultZones(zoneCount - zones.length))
-  draft.value.template = template
-  draft.value.zones = zones
-  selectedZoneType.value = 'body'
-  selectedZoneIndex.value = Math.min(selectedZoneIndex.value, zoneCount - 1)
+  if (!draft.value || draft.value.template === template) return;
+  const zoneCount = getTemplateZoneCount(template);
+  const zones = draft.value.zones.slice(0, zoneCount);
+  if (zones.length < zoneCount) zones.push(...createDefaultZones(zoneCount - zones.length));
+  draft.value.template = template;
+  draft.value.zones = zones;
+  // 全屏地图布局默认让地图铺满画布，作为三列区域的背景
+  if (template === "map") draft.value.mapZone.config.fullscreen = true;
+  selectedZoneType.value = "body";
+  selectedZoneIndex.value = Math.min(selectedZoneIndex.value, zoneCount - 1);
 }
 
 function createScreenComponent(definition: ComponentDefinition): ScreenComponent {
   const base = {
-    id: createId('component'),
+    id: createId("component"),
     label: definition.label,
     dataSource: createDataSource(),
     navigateTo: createNavigateTo(),
-  }
+  };
   if (definition.isPreset) {
     return {
       ...base,
       type: definition.type,
       icon: definition.icon,
       isPreset: true,
-    }
+    };
   }
   return {
     ...base,
     name: definition.name,
     isPreset: false,
     width: definition.width ?? null,
-  }
+  };
 }
 
 function handleDragStart(event: DragEvent, definition: ComponentDefinition): void {
-  if (!event.dataTransfer) return
-  event.dataTransfer.effectAllowed = 'copy'
-  event.dataTransfer.setData(DRAG_MIME, JSON.stringify(definition))
-  event.dataTransfer.setData('text/plain', definition.label)
+  if (!event.dataTransfer) return;
+  event.dataTransfer.effectAllowed = "copy";
+  event.dataTransfer.setData(DRAG_MIME, JSON.stringify(definition));
+  event.dataTransfer.setData("text/plain", definition.label);
 }
 
 function getDraggedDefinition(event: DragEvent): ComponentDefinition | null {
-  const payload = event.dataTransfer?.getData(DRAG_MIME)
-  if (!payload) return null
+  const payload = event.dataTransfer?.getData(DRAG_MIME);
+  if (!payload) return null;
   try {
-    const value: unknown = JSON.parse(payload)
-    if (!isRecord(value) || typeof value.label !== 'string') return null
+    const value: unknown = JSON.parse(payload);
+    if (!isRecord(value) || typeof value.label !== "string") return null;
     if (
       value.isPreset === true &&
-      typeof value.type === 'string' &&
-      typeof value.icon === 'string'
+      typeof value.type === "string" &&
+      typeof value.icon === "string"
     ) {
       return {
         type: value.type,
         label: value.label,
         icon: value.icon,
         isPreset: true,
-      }
+      };
     }
-    if (value.isPreset === false && typeof value.name === 'string') {
+    if (value.isPreset === false && typeof value.name === "string") {
       return {
         name: value.name,
         label: value.label,
         isPreset: false,
-        ...(typeof value.width === 'number' ? { width: value.width } : {}),
-      }
+        ...(typeof value.width === "number" ? { width: value.width } : {}),
+      };
     }
   } catch {
-    ElMessage.error('拖拽组件数据无法解析')
+    ElMessage.error("拖拽组件数据无法解析");
   }
-  return null
+  return null;
 }
 
 function selectHeaderZone(): void {
-  selectedZoneType.value = 'header'
+  selectedZoneType.value = "header";
 }
 
 function selectZone(index: number): void {
-  selectedZoneType.value = 'body'
-  selectedZoneIndex.value = index
+  selectedZoneType.value = "body";
+  selectedZoneIndex.value = index;
 }
 
 function selectMapZone(): void {
-  if (!draft.value?.mapZone.component) return
-  selectedZoneType.value = 'map'
+  if (!draft.value?.mapZone.component) return;
+  selectedZoneType.value = "map";
 }
 
 function addMapComponent(): void {
-  if (!draft.value) return
+  if (!draft.value) return;
   if (!draft.value.mapZone.component) {
     draft.value.mapZone.component = {
-      id: createId('component'),
-      type: 'map-chart',
-      label: '高德地图',
-      icon: 'MapLocation',
+      id: createId("component"),
+      type: "map-chart",
+      label: "高德地图",
+      icon: "MapLocation",
       isPreset: true,
       dataSource: createDataSource(),
       navigateTo: createNavigateTo(),
       options: {},
-    }
+    };
+    // 全屏地图布局下新增地图时直接铺满画布
+    if (draft.value.template === "map") draft.value.mapZone.config.fullscreen = true;
   }
-  selectedZoneType.value = 'map'
+  selectedZoneType.value = "map";
 }
 
 function removeMapComponent(): void {
-  if (!draft.value) return
-  draft.value.mapZone.component = null
-  if (selectedZoneType.value === 'map') {
-    selectedZoneType.value = 'body'
-    selectedZoneIndex.value = 0
+  if (!draft.value) return;
+  draft.value.mapZone.component = null;
+  if (selectedZoneType.value === "map") {
+    selectedZoneType.value = "body";
+    selectedZoneIndex.value = 0;
   }
 }
 
 function handleHeaderDrop(event: DragEvent): void {
-  event.preventDefault()
-  if (!draft.value) return
-  const definition = getDraggedDefinition(event)
-  if (!definition) return
-  draft.value.headerZone.component = createScreenComponent(definition)
-  selectHeaderZone()
+  event.preventDefault();
+  if (!draft.value) return;
+  const definition = getDraggedDefinition(event);
+  if (!definition) return;
+  draft.value.headerZone.component = createScreenComponent(definition);
+  selectHeaderZone();
 }
 
 function handleZoneDrop(event: DragEvent, zoneIndex: number): void {
-  event.preventDefault()
-  const zone = draft.value?.zones[zoneIndex]
-  if (!zone) return
-  const definition = getDraggedDefinition(event)
-  if (!definition) return
-  zone.components.push(createScreenComponent(definition))
-  selectZone(zoneIndex)
+  event.preventDefault();
+  const zone = draft.value?.zones[zoneIndex];
+  if (!zone) return;
+  const definition = getDraggedDefinition(event);
+  if (!definition) return;
+  zone.components.push(createScreenComponent(definition));
+  selectZone(zoneIndex);
 }
 
 function removeHeaderComponent(): void {
-  if (draft.value) draft.value.headerZone.component = null
+  if (draft.value) draft.value.headerZone.component = null;
 }
 
 function removeZoneComponent(zoneIndex: number, componentId: string): void {
-  const zone = draft.value?.zones[zoneIndex]
-  if (!zone) return
-  zone.components = zone.components.filter((component) => component.id !== componentId)
+  const zone = draft.value?.zones[zoneIndex];
+  if (!zone) return;
+  zone.components = zone.components.filter((component) => component.id !== componentId);
 }
 
 function moveZoneComponent(componentIndex: number, offset: number): void {
-  if (selectedZoneType.value !== 'body') return
-  const zone = draft.value?.zones[selectedZoneIndex.value]
-  if (!zone) return
-  const targetIndex = componentIndex + offset
-  if (targetIndex < 0 || targetIndex >= zone.components.length) return
+  if (selectedZoneType.value !== "body") return;
+  const zone = draft.value?.zones[selectedZoneIndex.value];
+  if (!zone) return;
+  const targetIndex = componentIndex + offset;
+  if (targetIndex < 0 || targetIndex >= zone.components.length) return;
 
-  const nextComponents = [...zone.components]
-  const [moved] = nextComponents.splice(componentIndex, 1)
-  if (!moved) return
-  nextComponents.splice(targetIndex, 0, moved)
-  zone.components = nextComponents
+  const nextComponents = [...zone.components];
+  const [moved] = nextComponents.splice(componentIndex, 1);
+  if (!moved) return;
+  nextComponents.splice(targetIndex, 0, moved);
+  zone.components = nextComponents;
 }
 
 function duplicateZoneComponent(componentIndex: number): void {
-  if (selectedZoneType.value !== 'body') return
-  const zone = draft.value?.zones[selectedZoneIndex.value]
-  const source = zone?.components[componentIndex]
-  if (!zone || !source) return
+  if (selectedZoneType.value !== "body") return;
+  const zone = draft.value?.zones[selectedZoneIndex.value];
+  const source = zone?.components[componentIndex];
+  if (!zone || !source) return;
 
-  const copy = JSON.parse(JSON.stringify(source)) as ScreenComponent
-  copy.id = createId('component')
-  copy.label = `${source.label} 副本`
-  zone.components.splice(componentIndex + 1, 0, copy)
+  const copy = JSON.parse(JSON.stringify(source)) as ScreenComponent;
+  copy.id = createId("component");
+  copy.label = `${source.label} 副本`;
+  zone.components.splice(componentIndex + 1, 0, copy);
 }
 
 function moveComponentToZone(componentIndex: number, targetZoneIndex: number): void {
-  if (selectedZoneType.value !== 'body') return
-  const currentZoneIndex = selectedZoneIndex.value
-  if (targetZoneIndex === currentZoneIndex) return
+  if (selectedZoneType.value !== "body") return;
+  const currentZoneIndex = selectedZoneIndex.value;
+  if (targetZoneIndex === currentZoneIndex) return;
 
-  const sourceZone = draft.value?.zones[currentZoneIndex]
-  const targetZone = draft.value?.zones[targetZoneIndex]
-  if (!sourceZone || !targetZone) return
+  const sourceZone = draft.value?.zones[currentZoneIndex];
+  const targetZone = draft.value?.zones[targetZoneIndex];
+  if (!sourceZone || !targetZone) return;
 
-  const [moved] = sourceZone.components.splice(componentIndex, 1)
-  if (!moved) return
-  targetZone.components.push(moved)
-  selectedZoneIndex.value = targetZoneIndex
+  const [moved] = sourceZone.components.splice(componentIndex, 1);
+  if (!moved) return;
+  targetZone.components.push(moved);
+  selectedZoneIndex.value = targetZoneIndex;
 }
 
 function getZoneLabel(zoneIndex: number): string {
-  const title = draft.value?.zones[zoneIndex]?.props.title
-  return `区域 ${zoneIndex + 1}${title ? ` · ${title}` : ''}`
+  const title = draft.value?.zones[zoneIndex]?.props.title;
+  return `区域 ${zoneIndex + 1}${title ? ` · ${title}` : ""}`;
 }
 
 function getCanvasZoneStyle(zone: ScreenZone): CSSProperties {
-  const mapZone = draft.value?.mapZone
-  if (!mapZone?.config.fullscreen) return { background: zone.props.background }
-  return { background: withAlpha(zone.props.background, mapZone.config.contentOpacity) }
+  if (zone.components.length === 0 || zone.props.plain) return { background: "transparent" };
+  const mapZone = draft.value?.mapZone;
+  if (!mapZone?.config.fullscreen) return { background: zone.props.background };
+  return { background: withAlpha(zone.props.background, mapZone.config.contentOpacity) };
 }
 
-const testingDataSourceId = ref('')
+/** 全屏地图布局的画布列宽：左右两列跟随组件宽度，中间列占剩余空间 */
+const canvasGridStyle = computed<CSSProperties>(() => {
+  const screen = draft.value;
+  if (!screen || screen.template !== "map") return {};
+  const [leftZone, , rightZone] = screen.zones;
+  if (!leftZone || !rightZone) return {};
+  const screenWidth = screen.screenWidth;
+  return {
+    gridTemplateColumns: `${getZoneColumnPercent(leftZone, screenWidth)} minmax(0, 1fr) ${getZoneColumnPercent(rightZone, screenWidth)}`,
+  };
+});
+
+const testingDataSourceId = ref("");
 
 async function testDataSource(component: ScreenComponent): Promise<void> {
-  const source = component.dataSource
-  if (source.type === 'json') {
+  const source = component.dataSource;
+  if (source.type === "json") {
     if (!source.json.trim()) {
-      ElMessage.warning('请先填写 JSON 数据')
-      return
+      ElMessage.warning("请先填写 JSON 数据");
+      return;
     }
     try {
-      const parsed: unknown = JSON.parse(source.json)
-      ElMessage.success(`JSON 校验通过（${JSON.stringify(parsed).length} 字符）`)
+      const parsed: unknown = JSON.parse(source.json);
+      ElMessage.success(`JSON 校验通过（${JSON.stringify(parsed).length} 字符）`);
     } catch (error) {
-      ElMessage.error(`JSON 格式错误：${getErrorMessage(error)}`)
+      ElMessage.error(`JSON 格式错误：${getErrorMessage(error)}`);
     }
-    return
+    return;
   }
 
-  if (source.type !== 'api') return
+  if (source.type !== "api") return;
   if (!source.api.trim()) {
-    ElMessage.warning('请先填写 API 地址')
-    return
+    ElMessage.warning("请先填写 API 地址");
+    return;
   }
 
-  testingDataSourceId.value = component.id
+  testingDataSourceId.value = component.id;
   try {
-    const method = source.method || 'GET'
+    const method = source.method || "GET";
     const response = await fetch(source.api, {
       method,
-      headers: { 'Content-Type': 'application/json', ...source.headers },
-      ...(method === 'POST' && source.body ? { body: source.body } : {}),
-    })
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const result: unknown = await response.json()
-    const preview = JSON.stringify(result)
-    void ElMessageBox.alert(preview.length > 600 ? `${preview.slice(0, 600)}...` : preview, '接口返回预览', {
-      confirmButtonText: '知道了',
-    }).catch(() => undefined)
+      headers: { "Content-Type": "application/json", ...source.headers },
+      ...(method === "POST" && source.body ? { body: source.body } : {}),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const result: unknown = await response.json();
+    const preview = JSON.stringify(result);
+    void ElMessageBox.alert(
+      preview.length > 600 ? `${preview.slice(0, 600)}...` : preview,
+      "接口返回预览",
+      {
+        confirmButtonText: "知道了",
+      },
+    ).catch(() => undefined);
   } catch (error) {
-    ElMessage.error(`接口请求失败：${getErrorMessage(error)}`)
+    ElMessage.error(`接口请求失败：${getErrorMessage(error)}`);
   } finally {
-    testingDataSourceId.value = ''
+    testingDataSourceId.value = "";
   }
 }
 
 async function handleClear(): Promise<void> {
-  if (!draft.value) return
+  if (!draft.value) return;
   try {
-    await ElMessageBox.confirm('确定清空当前大屏的头部和全部区域组件吗？', '清空确认', {
-      confirmButtonText: '清空',
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
+    await ElMessageBox.confirm("确定清空当前大屏的头部和全部区域组件吗？", "清空确认", {
+      confirmButtonText: "清空",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
   } catch (error) {
-    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error))
-    return
+    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error));
+    return;
   }
-  draft.value.zones = createDefaultZones(getTemplateZoneCount(draft.value.template))
-  draft.value.headerZone = createHeaderZone()
-  resetSelection()
-  ElMessage.success('当前画布已清空')
+  draft.value.zones = createDefaultZones(getTemplateZoneCount(draft.value.template));
+  draft.value.headerZone = createHeaderZone();
+  resetSelection();
+  ElMessage.success("当前画布已清空");
 }
 
 function handlePreview(): void {
-  if (!draft.value) return
-  previewReady.value = false
-  previewScreen.value = cloneBigScreen(draft.value)
-  previewVisible.value = true
+  if (!draft.value) return;
+  previewReady.value = false;
+  previewScreen.value = cloneBigScreen(draft.value);
+  previewVisible.value = true;
 }
 
 function parseNavigationParams(paramsJson: string): Record<string, string> {
-  if (!paramsJson.trim()) return {}
-  const parsed: unknown = JSON.parse(paramsJson)
-  if (!isRecord(parsed)) throw new TypeError('额外参数必须是 JSON 对象')
+  if (!paramsJson.trim()) return {};
+  const parsed: unknown = JSON.parse(paramsJson);
+  if (!isRecord(parsed)) throw new TypeError("额外参数必须是 JSON 对象");
   return Object.fromEntries(
     Object.entries(parsed).map(([key, value]) => {
-      if (typeof value === 'string') return [key, value]
-      if (value !== null && typeof value === 'object') return [key, JSON.stringify(value) ?? '']
-      return [key, value === null ? '' : String(value)]
+      if (typeof value === "string") return [key, value];
+      if (value !== null && typeof value === "object") return [key, JSON.stringify(value) ?? ""];
+      return [key, value === null ? "" : String(value)];
     }),
-  )
+  );
 }
 
 async function navigateFromConfig(navigateTo: ScreenNavigate, clickData?: unknown): Promise<void> {
   if (!navigateTo.screenId) {
-    ElMessage.warning('请先选择目标大屏')
-    return
+    ElMessage.warning("请先选择目标大屏");
+    return;
   }
   const target = screenList.value.find(
     (screen) => screen.id === navigateTo.screenId || screen.name === navigateTo.screenId,
-  )
+  );
   if (!target) {
-    ElMessage.warning(`未找到目标大屏：${navigateTo.screenId}`)
-    return
+    ElMessage.warning(`未找到目标大屏：${navigateTo.screenId}`);
+    return;
   }
 
   try {
     const query: Record<string, string> = {
       ...parseNavigationParams(navigateTo.paramsJson),
       screenId: target.id,
-    }
+    };
     if (navigateTo.passClickData && clickData !== undefined) {
-      const serializedClickData = JSON.stringify(clickData)
-      if (serializedClickData !== undefined) query.clickData = serializedClickData
+      const serializedClickData = JSON.stringify(clickData);
+      if (serializedClickData !== undefined) query.clickData = serializedClickData;
     }
-    await router.push({ path: DISPLAY_ROUTE, query })
+    await router.push({ path: DISPLAY_ROUTE, query });
   } catch (error) {
-    ElMessage.error(`跳转参数无效：${getErrorMessage(error)}`)
+    ElMessage.error(`跳转参数无效：${getErrorMessage(error)}`);
   }
 }
 
 function testNavigateTo(navigateTo: ScreenNavigate): void {
-  void navigateFromConfig(navigateTo)
+  void navigateFromConfig(navigateTo);
 }
 
 function handlePreviewNavigate(payload: ScreenNavigatePayload): void {
-  void navigateFromConfig(payload.navigateTo, payload.clickData)
+  void navigateFromConfig(payload.navigateTo, payload.clickData);
+}
+
+/** 预览按真实分辨率渲染后等比缩放到弹窗内，与配置画布、线上展示比例一致 */
+const previewContainerRef = ref<HTMLElement | null>(null);
+const previewScale = ref(1);
+let previewResizeObserver: ResizeObserver | null = null;
+
+function updatePreviewScale(): void {
+  const screen = previewScreen.value;
+  const box = previewContainerRef.value;
+  if (!screen || !box) return;
+  const { clientWidth, clientHeight } = box;
+  if (!clientWidth || !clientHeight) return;
+  previewScale.value = Math.min(
+    clientWidth / screen.screenWidth,
+    clientHeight / screen.screenHeight,
+  );
+}
+
+const previewStageStyle = computed<CSSProperties>(() => {
+  const screen = previewScreen.value;
+  if (!screen) return {};
+  return {
+    width: `${screen.screenWidth * previewScale.value}px`,
+    height: `${screen.screenHeight * previewScale.value}px`,
+  };
+});
+
+const previewScreenStyle = computed<CSSProperties>(() => ({
+  flex: "none",
+  transform: `scale(${previewScale.value})`,
+  transformOrigin: "top left",
+}));
+
+function handlePreviewOpened(): void {
+  previewReady.value = true;
+  void nextTick(() => {
+    updatePreviewScale();
+    const box = previewContainerRef.value;
+    if (!box) return;
+    previewResizeObserver?.disconnect();
+    previewResizeObserver = new ResizeObserver(() => updatePreviewScale());
+    previewResizeObserver.observe(box);
+  });
+}
+
+function handlePreviewClosed(): void {
+  previewScreen.value = null;
+  previewReady.value = false;
+  previewResizeObserver?.disconnect();
+  previewResizeObserver = null;
 }
 
 function openDisplayWindow(): void {
-  if (!draft.value) return
+  if (!draft.value) return;
   const route = router.resolve({
     path: DISPLAY_ROUTE,
     query: { screenId: draft.value.id },
-  })
-  window.open(route.href, '_blank', 'noopener,noreferrer')
+  });
+  window.open(route.href, "_blank", "noopener,noreferrer");
 }
 
 function handleExport(): void {
-  const screens = collectScreens()
-  if (!screens) return
-  const blob = new Blob([JSON.stringify(screens, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'screens.json'
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
-  ElMessage.success('配置已导出')
+  const screens = collectScreens();
+  if (!screens) return;
+  const blob = new Blob([JSON.stringify(screens, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "screens.json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  ElMessage.success("配置已导出");
 }
 
 function triggerImport(): void {
-  importInputRef.value?.click()
+  importInputRef.value?.click();
 }
 
 async function handleImportFile(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
 
   try {
-    const parsed: unknown = JSON.parse(await file.text())
-    if (!Array.isArray(parsed)) throw new TypeError('导入文件必须包含大屏配置数组')
-    const screens = enforceSingleMainScreen(normalizeScreens(parsed))
-    const names = new Set<string>()
+    const parsed: unknown = JSON.parse(await file.text());
+    if (!Array.isArray(parsed)) throw new TypeError("导入文件必须包含大屏配置数组");
+    const screens = enforceSingleMainScreen(normalizeScreens(parsed));
+    const names = new Set<string>();
     for (const screen of screens) {
-      screen.name = screen.name.trim()
-      if (!screen.name) throw new TypeError('导入配置中存在空的大屏名称')
-      if (names.has(screen.name)) throw new TypeError(`导入配置中存在重复名称：${screen.name}`)
-      names.add(screen.name)
+      screen.name = screen.name.trim();
+      if (!screen.name) throw new TypeError("导入配置中存在空的大屏名称");
+      if (names.has(screen.name)) throw new TypeError(`导入配置中存在重复名称：${screen.name}`);
+      names.add(screen.name);
     }
 
-    screenList.value = screens
-    setDraft(screens[0] ?? null)
-    await runPersist(() => bigScreenRepository.replaceScreens(screens), '配置导入成功')
+    screenList.value = screens;
+    setDraft(screens[0] ?? null);
+    await runPersist(() => bigScreenRepository.replaceScreens(screens), "配置导入成功");
   } catch (error) {
-    ElMessage.error(`导入失败：${getErrorMessage(error)}`)
+    ElMessage.error(`导入失败：${getErrorMessage(error)}`);
   } finally {
-    input.value = ''
+    input.value = "";
   }
 }
 
 function handleSaveShortcut(event: KeyboardEvent): void {
-  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return
-  event.preventDefault()
-  if (!saving.value && draft.value) void handleSave()
+  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
+  event.preventDefault();
+  if (!saving.value && draft.value) void handleSave();
 }
 
 onMounted(async () => {
-  window.addEventListener('keydown', handleSaveShortcut)
-  loading.value = true
+  window.addEventListener("keydown", handleSaveShortcut);
+  canvasResizeObserver = new ResizeObserver(() => updateCanvasScale());
+  if (canvasScrollRef.value) canvasResizeObserver.observe(canvasScrollRef.value);
+  loading.value = true;
   try {
     const [, loadedScreens] = await Promise.all([
       loadCustomComponents(),
       bigScreenRepository.loadScreens(),
-    ])
-    const screens = enforceSingleMainScreen(loadedScreens)
-    screenList.value = screens
-    setDraft(screens[0] ?? null)
+    ]);
+    const screens = enforceSingleMainScreen(loadedScreens);
+    screenList.value = screens;
+    setDraft(screens[0] ?? null);
   } catch (error) {
-    screenList.value = []
-    setDraft(null)
-    ElMessage.error(`加载大屏配置失败：${getErrorMessage(error)}`)
+    screenList.value = [];
+    setDraft(null);
+    ElMessage.error(`加载大屏配置失败：${getErrorMessage(error)}`);
   } finally {
-    loading.value = false
+    loading.value = false;
   }
-})
+});
 onUnmounted(() => {
-  window.removeEventListener('keydown', handleSaveShortcut)
-})
+  window.removeEventListener("keydown", handleSaveShortcut);
+  canvasResizeObserver?.disconnect();
+  canvasResizeObserver = null;
+});
 </script>
 
 <template>
@@ -803,7 +999,12 @@ onUnmounted(() => {
             :disabled="screenList.length === 0"
             @change="handleScreenChange"
           >
-            <el-option v-for="screen in screenList" :key="screen.id" :label="screen.name" :value="screen.id" />
+            <el-option
+              v-for="screen in screenList"
+              :key="screen.id"
+              :label="screen.name"
+              :value="screen.id"
+            />
           </el-select>
         </div>
         <div v-if="draft" class="field-inline screen-name-field">
@@ -815,9 +1016,13 @@ onUnmounted(() => {
             {{ bigScreenModeLabel }}
           </el-tag>
           <el-button type="primary" @click="handleNewScreen">新建大屏</el-button>
-          <el-button type="danger" plain :disabled="!draft" @click="handleDeleteScreen">删除</el-button>
+          <el-button type="danger" plain :disabled="!draft" @click="handleDeleteScreen"
+            >删除</el-button
+          >
           <el-button @click="triggerImport">导入 JSON</el-button>
-          <el-button :disabled="!draft && screenList.length === 0" @click="handleExport">导出 JSON</el-button>
+          <el-button :disabled="!draft && screenList.length === 0" @click="handleExport"
+            >导出 JSON</el-button
+          >
         </div>
       </div>
 
@@ -839,21 +1044,44 @@ onUnmounted(() => {
         </div>
         <div class="field-inline">
           <span class="field-label">主屏</span>
-          <el-switch v-model="draft.isMainScreen" inline-prompt active-text="是" inactive-text="否" />
+          <el-switch
+            v-model="draft.isMainScreen"
+            inline-prompt
+            active-text="是"
+            inactive-text="否"
+          />
           <span class="field-hint">保存后仅保留一个主屏</span>
         </div>
         <div class="field-inline screen-size-field">
           <span class="field-label">尺寸</span>
-          <el-input-number v-model="draft.screenWidth" :min="800" :max="7680" :step="100" controls-position="right" />
+          <el-input-number
+            v-model="draft.screenWidth"
+            :min="800"
+            :max="7680"
+            :step="100"
+            controls-position="right"
+          />
           <span class="size-separator">×</span>
-          <el-input-number v-model="draft.screenHeight" :min="600" :max="4320" :step="100" controls-position="right" />
+          <el-input-number
+            v-model="draft.screenHeight"
+            :min="600"
+            :max="4320"
+            :step="100"
+            controls-position="right"
+          />
           <span class="field-hint">px</span>
         </div>
         <el-tag :type="currentVersion?.published ? 'success' : 'info'" effect="dark">
-          {{ currentVersion?.published ? (currentVersion.enabled ? '已发布 · 启用中' : '已发布') : '草稿' }}
+          {{
+            currentVersion?.published
+              ? currentVersion.enabled
+                ? "已发布 · 启用中"
+                : "已发布"
+              : "草稿"
+          }}
         </el-tag>
         <el-button type="success" :loading="saving" @click="handlePublish">
-          {{ currentVersion?.published ? '重新发布' : '发布并启用' }}
+          {{ currentVersion?.published ? "重新发布" : "发布并启用" }}
         </el-button>
         <el-button @click="openVersionDialog">版本管理</el-button>
       </div>
@@ -914,7 +1142,9 @@ onUnmounted(() => {
           <div v-if="filteredCustomComponents.length === 0" class="component-empty">
             <template v-if="customComponents.length === 0">
               暂无自定义组件
-              <span class="component-empty-hint">在 src/views/big-screen/custom 添加 .vue 后自动加载</span>
+              <span class="component-empty-hint"
+                >在 src/views/big-screen/custom 添加 .vue 后自动加载</span
+              >
             </template>
             <template v-else>没有匹配的组件</template>
           </div>
@@ -926,21 +1156,30 @@ onUnmounted(() => {
               <el-icon><LocationInformation /></el-icon>
               <span class="map-panel-name">{{ draft.mapZone.component.label }}</span>
               <span class="component-badge">
-                {{ draft.mapZone.config.fullscreen ? '全屏' : '居中' }}
+                {{ draft.mapZone.config.fullscreen ? "全屏" : "居中" }}
               </span>
             </div>
             <div class="map-panel-actions">
               <el-button size="small" @click="selectMapZone">配置</el-button>
-              <el-button size="small" type="danger" plain @click="removeMapComponent">移除</el-button>
+              <el-button size="small" type="danger" plain @click="removeMapComponent"
+                >移除</el-button
+              >
             </div>
             <div v-if="!showCanvasMap" class="map-panel-hint">
               当前布局不显示地图，请切换「全屏地图」布局或开启全屏背景
             </div>
           </template>
-          <el-button v-else class="map-add-button" size="small" type="primary" plain @click="addMapComponent">
+          <el-button
+            v-else
+            class="map-add-button"
+            size="small"
+            type="primary"
+            plain
+            @click="addMapComponent"
+          >
             添加地图背景
           </el-button>
-          <div class="map-panel-hint">居中时中间上方/下方可放置组件，也可铺满画布作为全屏背景</div>
+          <div class="map-panel-hint">可居中展示，也可铺满画布作为全屏背景</div>
         </div>
 
         <div class="drag-tip">拖拽组件到头部或指定区域</div>
@@ -950,126 +1189,150 @@ onUnmounted(() => {
         <div class="panel canvas-toolbar">
           <div>
             <div class="canvas-title">{{ draft.name }}</div>
-            <div class="canvas-meta">{{ draft.screenWidth }} × {{ draft.screenHeight }} · {{ draft.version }}</div>
+            <div class="canvas-meta">
+              {{ draft.screenWidth }} × {{ draft.screenHeight }} · {{ draft.version }}
+            </div>
           </div>
           <div class="canvas-actions">
-            <el-button type="primary" :loading="saving" title="保存（Ctrl/⌘ + S）" @click="handleSave">保存</el-button>
+            <el-button
+              type="primary"
+              :loading="saving"
+              title="保存（Ctrl/⌘ + S）"
+              @click="handleSave"
+              >保存</el-button
+            >
             <el-button @click="handlePreview">预览</el-button>
             <el-button type="danger" plain @click="handleClear">清空</el-button>
             <el-button type="warning" plain @click="openDisplayWindow">新窗口展示</el-button>
           </div>
         </div>
 
-        <div class="canvas-scroll">
-          <div class="layout-canvas" :style="canvasStyle">
-            <div
-              class="canvas-header-zone"
-              :class="{
-                selected: selectedZoneType === 'header',
-                'has-component': draft.headerZone.component,
-                'no-padding': draft.headerZone.config.noPadding,
-              }"
-              :style="headerCanvasStyle"
-              @click="selectHeaderZone"
-              @dragover.prevent
-              @drop="handleHeaderDrop"
-            >
-              <template v-if="draft.headerZone.component">
-                <div class="canvas-component header-component">
-                  <component
-                    :is="resolveScreenComponent(draft.headerZone.component)"
-                    v-if="resolveScreenComponent(draft.headerZone.component)"
-                    :title="draft.headerZone.component.label"
-                    :data-source="draft.headerZone.component.dataSource"
-                    :options="draft.headerZone.component.options"
-                  />
-                  <div v-else class="component-placeholder">{{ draft.headerZone.component.label }}</div>
-                  <el-button
-                    class="remove-component"
-                    type="danger"
-                    size="small"
-                    circle
-                    title="移除头部组件"
-                    @click.stop="removeHeaderComponent"
-                  >
-                    <el-icon><Close /></el-icon>
-                  </el-button>
-                </div>
-              </template>
-              <div v-else class="zone-empty">
-                <el-icon><Plus /></el-icon>
-                <span>头部区域 · 拖拽一个组件到此处</span>
-              </div>
-            </div>
-
-            <div
-              v-if="showCanvasMap && draft.mapZone.component"
-              class="canvas-map-layer"
-              :class="{
-                'is-fullscreen': draft.mapZone.config.fullscreen,
-                'is-center': !draft.mapZone.config.fullscreen,
-                selected: selectedZoneType === 'map',
-              }"
-              :style="{ opacity: draft.mapZone.config.opacity }"
-              @click.stop="selectMapZone"
-            >
-              <component
-                :is="resolveScreenComponent(draft.mapZone.component)"
-                v-if="resolveScreenComponent(draft.mapZone.component)"
-                :options="{ ...draft.mapZone.component.options, roam: false }"
-              />
-              <span class="canvas-map-caption">地图背景 · 点击配置</span>
-            </div>
-
-            <div v-if="draft.mapZone.component" class="canvas-map-toolbar">
-              <span>{{ draft.mapZone.config.fullscreen ? '全屏地图' : '居中地图' }}</span>
-              <el-button link size="small" @click="selectMapZone">配置地图</el-button>
-            </div>
-
-            <div class="canvas-zones grid-layout" :class="`grid-${draft.template}`">
-              <section
-                v-for="(zone, zoneIndex) in draft.zones"
-                :key="zoneIndex"
-                class="canvas-zone"
+        <div ref="canvasScrollRef" class="canvas-scroll">
+          <div class="canvas-stage" :style="canvasStageStyle">
+            <div class="layout-canvas" :style="canvasStyle">
+              <div
+                class="canvas-header-zone"
                 :class="{
-                  selected: selectedZoneType === 'body' && selectedZoneIndex === zoneIndex,
-                  'has-component': zone.components.length > 0,
+                  selected: selectedZoneType === 'header',
+                  'no-padding': draft.headerZone.config.noPadding,
                 }"
-                :style="getCanvasZoneStyle(zone)"
-                @click="selectZone(zoneIndex)"
+                :style="headerCanvasStyle"
+                @click="selectHeaderZone"
                 @dragover.prevent
-                @drop="handleZoneDrop($event, zoneIndex)"
+                @drop="handleHeaderDrop"
               >
-                <div class="zone-caption">
-                  区域 {{ zoneIndex + 1 }}<template v-if="zone.props.title"> · {{ zone.props.title }}</template>
-                </div>
-                <div v-if="zone.components.length > 0" class="zone-components">
-                  <div v-for="component in zone.components" :key="component.id" class="canvas-component">
+                <template v-if="draft.headerZone.component">
+                  <div class="canvas-component header-component">
                     <component
-                      :is="resolveScreenComponent(component)"
-                      v-if="resolveScreenComponent(component)"
-                      :title="component.label"
-                      :data-source="component.dataSource"
-                      :options="component.options"
+                      :is="resolveScreenComponent(draft.headerZone.component)"
+                      v-if="resolveScreenComponent(draft.headerZone.component)"
+                      :title="draft.headerZone.component.label"
+                      :data-source="draft.headerZone.component.dataSource"
+                      :options="draft.headerZone.component.options"
                     />
-                    <div v-else class="component-placeholder">{{ component.label }}</div>
+                    <div v-else class="component-placeholder">
+                      {{ draft.headerZone.component.label }}
+                    </div>
                     <el-button
                       class="remove-component"
                       type="danger"
                       size="small"
                       circle
-                      title="移除组件"
-                      @click.stop="removeZoneComponent(zoneIndex, component.id)"
+                      title="移除头部组件"
+                      @click.stop="removeHeaderComponent"
                     >
                       <el-icon><Close /></el-icon>
                     </el-button>
                   </div>
-                </div>
+                </template>
                 <div v-else class="zone-empty">
                   <el-icon><Plus /></el-icon>
-                  <span>拖拽组件到此处，可添加多个</span>
+                  <span>头部区域 · 拖拽一个组件到此处</span>
                 </div>
-              </section>
+              </div>
+
+              <div
+                v-if="showCanvasMap && draft.mapZone.component"
+                class="canvas-map-layer"
+                :class="{
+                  'is-fullscreen': draft.mapZone.config.fullscreen,
+                  'is-center': !draft.mapZone.config.fullscreen,
+                  selected: selectedZoneType === 'map',
+                }"
+                :style="{ opacity: draft.mapZone.config.opacity }"
+                @click.stop="selectMapZone"
+              >
+                <component
+                  :is="resolveScreenComponent(draft.mapZone.component)"
+                  v-if="resolveScreenComponent(draft.mapZone.component)"
+                  :options="draft.mapZone.component.options"
+                />
+                <span class="canvas-map-caption">地图背景 · 点击配置</span>
+              </div>
+
+              <div v-if="draft.mapZone.component" class="canvas-map-toolbar">
+                <span>{{ draft.mapZone.config.fullscreen ? "全屏地图" : "居中地图" }}</span>
+                <el-button link size="small" @click="selectMapZone">配置地图</el-button>
+              </div>
+
+              <div
+                class="canvas-zones grid-layout"
+                :class="`grid-${draft.template}`"
+                :style="canvasGridStyle"
+              >
+                <section
+                  v-for="(zone, zoneIndex) in draft.zones"
+                  :key="zoneIndex"
+                  class="canvas-zone"
+                  :class="{
+                    selected: selectedZoneType === 'body' && selectedZoneIndex === zoneIndex,
+                    'is-empty': zone.components.length === 0,
+                    'is-plain': zone.props.plain === true,
+                  }"
+                  :style="getCanvasZoneStyle(zone)"
+                  @click="selectZone(zoneIndex)"
+                  @dragover.prevent
+                  @drop="handleZoneDrop($event, zoneIndex)"
+                >
+                  <div v-if="zone.props.title" class="zone-title">{{ zone.props.title }}</div>
+                  <div class="zone-caption">区域 {{ zoneIndex + 1 }}</div>
+                  <div v-if="zone.components.length > 0" class="zone-components">
+                    <div
+                      v-for="component in zone.components"
+                      :key="component.id"
+                      v-dock-height="isDockBottom(component)"
+                      class="canvas-component"
+                      :class="{
+                        'has-own-height': hasOwnHeight(component),
+                        'is-dock-bottom': isDockBottom(component),
+                      }"
+                    >
+                      <component
+                        :is="resolveScreenComponent(component)"
+                        v-if="resolveScreenComponent(component)"
+                        :title="component.label"
+                        :data-source="component.dataSource"
+                        :options="component.options"
+                      />
+                      <div v-else class="component-placeholder">{{ component.label }}</div>
+                      <el-button
+                        class="remove-component"
+                        type="danger"
+                        size="small"
+                        circle
+                        title="移除组件"
+                        @click.stop="removeZoneComponent(zoneIndex, component.id)"
+                      >
+                        <el-icon><Close /></el-icon>
+                      </el-button>
+                    </div>
+                  </div>
+                  <div v-else class="zone-empty">
+                    <el-icon><Plus /></el-icon>
+                    <span>拖拽组件到此处，可添加多个</span>
+                  </div>
+                </section>
+              </div>
             </div>
           </div>
         </div>
@@ -1096,8 +1359,16 @@ onUnmounted(() => {
                 <el-option label="固定高度" value="fixed" />
               </el-select>
             </el-form-item>
-            <el-form-item v-if="draft.headerZone.config.heightMode === 'fixed'" label="固定高度（px）">
-              <el-input-number v-model="draft.headerZone.config.height" :min="40" :max="600" :step="10" />
+            <el-form-item
+              v-if="draft.headerZone.config.heightMode === 'fixed'"
+              label="固定高度（px）"
+            >
+              <el-input-number
+                v-model="draft.headerZone.config.height"
+                :min="40"
+                :max="600"
+                :step="10"
+              />
             </el-form-item>
           </template>
 
@@ -1112,28 +1383,73 @@ onUnmounted(() => {
               <el-slider v-model="draft.mapZone.config.opacity" :min="0.2" :max="1" :step="0.05" />
             </el-form-item>
             <el-form-item v-if="draft.mapZone.config.fullscreen" label="其他组件背景透明度">
-              <el-slider v-model="draft.mapZone.config.contentOpacity" :min="0.2" :max="1" :step="0.05" />
+              <el-slider
+                v-model="draft.mapZone.config.contentOpacity"
+                :min="0.2"
+                :max="1"
+                :step="0.05"
+              />
             </el-form-item>
             <div class="field-hint map-property-hint">
-              居中展示仅对「全屏地图」布局生效，中间上方/下方可放置组件；全屏背景会铺满画布并置于所有区域下方，透明度只影响区域背景。地图基于 MapLibre + OpenStreetMap，无需 Key，可在组件配置中切换区域、底图样式、区域面与边界图层及 3D 视角。
+              全屏背景会铺满画布并置于所有区域下方，透明度只影响区域背景；居中展示时地图位于画布中部。地图基于
+              MapLibre + OpenStreetMap，无需
+              Key，可在组件配置中切换区域、底图样式、区域面与边界图层及 3D 视角。
             </div>
           </template>
 
           <template v-else-if="selectedZone">
+            <el-form-item label="区域宽度（px）">
+              <el-input-number
+                v-model="selectedZone.props.width"
+                :min="120"
+                :max="1920"
+                :step="20"
+                controls-position="right"
+                placeholder="留空则跟随组件宽度"
+              />
+              <div class="field-hint">
+                仅「全屏地图」布局的左右两列生效；留空时按区域内组件宽度、默认 320px
+              </div>
+            </el-form-item>
+            <el-form-item label="区域样式">
+              <el-switch
+                v-model="selectedZone.props.plain"
+                active-text="不使用"
+                inactive-text="使用默认样式"
+              />
+              <div class="field-hint">
+                不使用时不绘制区域边框、背景、装饰角标与内边距，由组件自身样式决定外观
+              </div>
+            </el-form-item>
             <el-form-item label="区域标题">
-              <el-input v-model="selectedZone.props.title" maxlength="20" placeholder="留空则不显示标题" />
+              <el-input
+                v-model="selectedZone.props.title"
+                maxlength="20"
+                placeholder="留空则不显示标题"
+              />
             </el-form-item>
             <el-form-item label="区域背景色">
               <div class="color-field">
-                <el-color-picker v-model="selectedZone.props.background" />
-                <el-input v-model="selectedZone.props.background" placeholder="#1a1a2e" />
+                <el-color-picker
+                  v-model="selectedZone.props.background"
+                  :disabled="selectedZone.props.plain"
+                />
+                <el-input
+                  v-model="selectedZone.props.background"
+                  placeholder="#1a1a2e"
+                  :disabled="selectedZone.props.plain"
+                />
               </div>
             </el-form-item>
 
             <section class="property-section">
               <div class="property-section-title">区域跳转</div>
               <el-form-item label="目标大屏">
-                <el-select v-model="selectedZone.props.navigateTo.screenId" placeholder="不跳转" clearable>
+                <el-select
+                  v-model="selectedZone.props.navigateTo.screenId"
+                  placeholder="不跳转"
+                  clearable
+                >
                   <el-option
                     v-for="screen in screenList"
                     :key="screen.id"
@@ -1155,16 +1471,27 @@ onUnmounted(() => {
                     placeholder='{"key":"value"}'
                   />
                 </el-form-item>
-                <el-button type="primary" plain @click="testNavigateTo(selectedZone.props.navigateTo)">
+                <el-button
+                  type="primary"
+                  plain
+                  @click="testNavigateTo(selectedZone.props.navigateTo)"
+                >
                   测试区域跳转
                 </el-button>
               </template>
             </section>
           </template>
 
-          <section v-if="selectedComponents.length > 0" class="property-section component-property-section">
+          <section
+            v-if="selectedComponents.length > 0"
+            class="property-section component-property-section"
+          >
             <div class="property-section-title">组件配置</div>
-            <div v-for="(component, componentIndex) in selectedComponents" :key="component.id" class="component-properties">
+            <div
+              v-for="(component, componentIndex) in selectedComponents"
+              :key="component.id"
+              class="component-properties"
+            >
               <div class="component-properties-title">
                 <span class="component-name" :title="component.label">{{ component.label }}</span>
                 <span class="component-toolbar">
@@ -1188,14 +1515,22 @@ onUnmounted(() => {
                       />
                     </el-tooltip>
                     <el-tooltip content="复制组件" placement="top">
-                      <el-button link size="small" :icon="CopyDocument" @click="duplicateZoneComponent(componentIndex)" />
+                      <el-button
+                        link
+                        size="small"
+                        :icon="CopyDocument"
+                        @click="duplicateZoneComponent(componentIndex)"
+                      />
                     </el-tooltip>
                   </template>
                   <span class="component-index">#{{ componentIndex + 1 }}</span>
                 </span>
               </div>
 
-              <el-form-item v-if="selectedZoneType === 'body' && draft.zones.length > 1" label="所在区域">
+              <el-form-item
+                v-if="selectedZoneType === 'body' && draft.zones.length > 1"
+                label="所在区域"
+              >
                 <el-select
                   :model-value="selectedZoneIndex"
                   @change="moveComponentToZone(componentIndex, Number($event))"
@@ -1209,10 +1544,15 @@ onUnmounted(() => {
                 </el-select>
               </el-form-item>
 
-              <section v-if="getComponentOptions(component).length > 0" class="component-option-section">
+              <section
+                v-if="getComponentOptions(component).length > 0"
+                class="component-option-section"
+              >
                 <div class="component-option-head">
                   <span>展示配置</span>
-                  <el-button link size="small" @click="resetComponentOptions(component)">恢复默认</el-button>
+                  <el-button link size="small" @click="resetComponentOptions(component)"
+                    >恢复默认</el-button
+                  >
                 </div>
                 <el-form-item
                   v-for="option in getComponentOptions(component)"
@@ -1270,79 +1610,98 @@ onUnmounted(() => {
               <template v-if="selectedZoneType !== 'map'">
                 <el-form-item label="数据源">
                   <el-radio-group v-model="component.dataSource.type">
-                  <el-radio-button value="mock">Mock</el-radio-button>
-                  <el-radio-button value="json">JSON</el-radio-button>
-                  <el-radio-button value="api">API</el-radio-button>
-                </el-radio-group>
-              </el-form-item>
-              <el-form-item v-if="component.dataSource.type === 'json'" label="JSON 数据">
-                <el-input
-                  v-model="component.dataSource.json"
-                  type="textarea"
-                  :rows="5"
-                  placeholder='{"xAxis":[],"series":[]}'
-                />
-              </el-form-item>
-              <template v-if="component.dataSource.type === 'api'">
-                <el-form-item label="API 地址">
-                  <el-input v-model="component.dataSource.api" placeholder="https://example.com/api/data" />
+                    <el-radio-button value="mock">Mock</el-radio-button>
+                    <el-radio-button value="json">JSON</el-radio-button>
+                    <el-radio-button value="api">API</el-radio-button>
+                  </el-radio-group>
                 </el-form-item>
-                <el-form-item label="请求方式">
-                  <el-select v-model="component.dataSource.method">
-                    <el-option label="GET" value="GET" />
-                    <el-option label="POST" value="POST" />
-                  </el-select>
+                <el-form-item v-if="component.dataSource.type === 'json'" label="JSON 数据">
+                  <el-input
+                    v-model="component.dataSource.json"
+                    type="textarea"
+                    :rows="5"
+                    placeholder='{"xAxis":[],"series":[]}'
+                  />
                 </el-form-item>
-                <el-form-item v-if="component.dataSource.method === 'POST'" label="POST Body（JSON）">
-                  <el-input v-model="component.dataSource.body" type="textarea" :rows="3" placeholder='{"key":"value"}' />
+                <template v-if="component.dataSource.type === 'api'">
+                  <el-form-item label="API 地址">
+                    <el-input
+                      v-model="component.dataSource.api"
+                      placeholder="https://example.com/api/data"
+                    />
+                  </el-form-item>
+                  <el-form-item label="请求方式">
+                    <el-select v-model="component.dataSource.method">
+                      <el-option label="GET" value="GET" />
+                      <el-option label="POST" value="POST" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item
+                    v-if="component.dataSource.method === 'POST'"
+                    label="POST Body（JSON）"
+                  >
+                    <el-input
+                      v-model="component.dataSource.body"
+                      type="textarea"
+                      :rows="3"
+                      placeholder='{"key":"value"}'
+                    />
+                  </el-form-item>
+                </template>
+                <el-form-item label="定时刷新（秒，0 为不刷新）">
+                  <el-input-number
+                    v-model="component.dataSource.refreshInterval"
+                    :min="0"
+                    :max="3600"
+                  />
                 </el-form-item>
-              </template>
-              <el-form-item label="定时刷新（秒，0 为不刷新）">
-                <el-input-number v-model="component.dataSource.refreshInterval" :min="0" :max="3600" />
-              </el-form-item>
-              <el-form-item v-if="component.dataSource.type !== 'mock'" label="数据源调试">
-                <el-button size="small" :loading="testingDataSourceId === component.id" @click="testDataSource(component)">
-                  测试数据源
-                </el-button>
-              </el-form-item>
+                <el-form-item v-if="component.dataSource.type !== 'mock'" label="数据源调试">
+                  <el-button
+                    size="small"
+                    :loading="testingDataSourceId === component.id"
+                    @click="testDataSource(component)"
+                  >
+                    测试数据源
+                  </el-button>
+                </el-form-item>
               </template>
 
               <template v-if="selectedZoneType !== 'map'">
                 <div class="component-navigate-title">
-                组件跳转
-                <span v-if="selectedZoneType === 'body'">覆盖区域配置</span>
+                  组件跳转
+                  <span v-if="selectedZoneType === 'body'">覆盖区域配置</span>
                 </div>
-              <el-form-item label="目标大屏">
-                <el-select
-                  v-model="component.navigateTo.screenId"
-                  :placeholder="selectedZoneType === 'body' ? '使用区域配置' : '不跳转'"
-                  clearable
-                >
-                  <el-option
-                    v-for="screen in screenList"
-                    :key="screen.id"
-                    :label="screen.name"
-                    :value="screen.id"
-                    :disabled="screen.id === draft.id"
-                  />
-                </el-select>
-              </el-form-item>
-              <template v-if="component.navigateTo.screenId">
-                <el-form-item label="传递点击数据">
-                  <el-switch v-model="component.navigateTo.passClickData" />
+                <el-form-item label="目标大屏">
+                  <el-select
+                    v-model="component.navigateTo.screenId"
+                    :placeholder="selectedZoneType === 'body' ? '使用区域配置' : '不跳转'"
+                    clearable
+                  >
+                    <el-option
+                      v-for="screen in screenList"
+                      :key="screen.id"
+                      :label="screen.name"
+                      :value="screen.id"
+                      :disabled="screen.id === draft.id"
+                    />
+                  </el-select>
                 </el-form-item>
-                <el-form-item label="额外 JSON 参数">
-                  <el-input
-                    v-model="component.navigateTo.paramsJson"
-                    type="textarea"
-                    :rows="2"
-                    placeholder='{"key":"value"}'
-                  />
-                </el-form-item>
-                <el-button type="primary" plain @click="testNavigateTo(component.navigateTo)">
-                  测试组件跳转
-                </el-button>
-              </template>
+                <template v-if="component.navigateTo.screenId">
+                  <el-form-item label="传递点击数据">
+                    <el-switch v-model="component.navigateTo.passClickData" />
+                  </el-form-item>
+                  <el-form-item label="额外 JSON 参数">
+                    <el-input
+                      v-model="component.navigateTo.paramsJson"
+                      type="textarea"
+                      :rows="2"
+                      placeholder='{"key":"value"}'
+                    />
+                  </el-form-item>
+                  <el-button type="primary" plain @click="testNavigateTo(component.navigateTo)">
+                    测试组件跳转
+                  </el-button>
+                </template>
               </template>
             </div>
           </section>
@@ -1358,11 +1717,19 @@ onUnmounted(() => {
       </el-empty>
     </section>
 
-    <input ref="importInputRef" class="import-input" type="file" accept=".json,application/json" @change="handleImportFile" />
+    <input
+      ref="importInputRef"
+      class="import-input"
+      type="file"
+      accept=".json,application/json"
+      @change="handleImportFile"
+    />
 
     <el-dialog v-model="versionDialogVisible" title="版本管理" width="720px" top="8vh">
       <div class="version-toolbar">
-        <span class="field-hint">线上仅展示「已发布且启用」的版本；同一大屏同时只能启用一个版本</span>
+        <span class="field-hint"
+          >线上仅展示「已发布且启用」的版本；同一大屏同时只能启用一个版本</span
+        >
         <el-button type="primary" size="small" @click="handleCreateVersion">新建版本</el-button>
       </div>
       <el-table :data="draft?.versions ?? []" size="small" border>
@@ -1370,9 +1737,17 @@ onUnmounted(() => {
         <el-table-column label="状态" min-width="180">
           <template #default="{ row }">
             <el-tag v-if="row.enabled" type="success" size="small" effect="dark">启用中</el-tag>
-            <el-tag v-else-if="row.published" type="warning" size="small" effect="plain">已发布</el-tag>
+            <el-tag v-else-if="row.published" type="warning" size="small" effect="plain"
+              >已发布</el-tag
+            >
             <el-tag v-else type="info" size="small" effect="plain">草稿</el-tag>
-            <el-tag v-if="row.version === draft?.version" class="editing-tag" size="small" effect="plain">编辑中</el-tag>
+            <el-tag
+              v-if="row.version === draft?.version"
+              class="editing-tag"
+              size="small"
+              effect="plain"
+              >编辑中</el-tag
+            >
           </template>
         </el-table-column>
         <el-table-column label="发布时间" min-width="180">
@@ -1416,16 +1791,19 @@ onUnmounted(() => {
       width="96%"
       top="2vh"
       destroy-on-close
-      @opened="previewReady = true"
-      @closed="previewScreen = null; previewReady = false"
+      @opened="handlePreviewOpened"
+      @closed="handlePreviewClosed"
     >
-      <div v-if="previewReady && previewScreen" class="preview-container">
-        <BigScreenRenderer
-          :screen="previewScreen"
-          :fixed-size="false"
-          :show-empty-placeholder="false"
-          @navigate="handlePreviewNavigate"
-        />
+      <div v-if="previewReady && previewScreen" ref="previewContainerRef" class="preview-container">
+        <div class="preview-stage" :style="previewStageStyle">
+          <BigScreenRenderer
+            :screen="previewScreen"
+            fixed-size
+            :show-empty-placeholder="false"
+            :style="previewScreenStyle"
+            @navigate="handlePreviewNavigate"
+          />
+        </div>
       </div>
     </el-dialog>
   </div>
@@ -1581,7 +1959,10 @@ onUnmounted(() => {
   border: 1px solid #293852;
   border-radius: 8px;
   cursor: pointer;
-  transition: border-color 0.2s, background 0.2s, transform 0.2s;
+  transition:
+    border-color 0.2s,
+    background 0.2s,
+    transform 0.2s;
 }
 
 .template-option:hover,
@@ -1626,8 +2007,19 @@ onUnmounted(() => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.grid-three-column {
+.grid-three-column,
+.grid-map {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.grid-map > .canvas-zone:nth-child(2) .canvas-component {
+  min-height: 120px;
+}
+
+/* 组件自带高度时槽位严格跟随组件，不再被最小高度撑开 */
+.grid-map > .canvas-zone:nth-child(2) .canvas-component.has-own-height,
+.grid-map > .canvas-zone:nth-child(2) .canvas-component.is-dock-bottom {
+  min-height: 0;
 }
 
 .grid-left-main {
@@ -1651,39 +2043,6 @@ onUnmounted(() => {
 .grid-four-grid {
   grid-template-rows: repeat(2, minmax(0, 1fr));
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.grid-map {
-  grid-template-rows: minmax(0, 0.85fr) minmax(0, 1.6fr) minmax(0, 0.85fr);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-}
-
-.grid-map > :nth-child(1) {
-  grid-row: 1 / 4;
-  grid-column: 1;
-}
-
-.grid-map > :nth-child(2) {
-  grid-row: 1 / 4;
-  grid-column: 3;
-}
-
-.grid-map > :nth-child(3),
-.grid-map > :nth-child(4) {
-  grid-column: 2;
-  background: rgb(8 18 32 / 18%) !important;
-}
-
-.grid-map > :nth-child(3) {
-  grid-row: 1;
-}
-
-.grid-map > :nth-child(4) {
-  grid-row: 3;
-}
-
-.grid-map > :nth-child(n + 5) {
-  display: none;
 }
 
 .config-body {
@@ -1785,7 +2144,10 @@ onUnmounted(() => {
   border: 1px solid #263853;
   border-radius: 7px;
   cursor: grab;
-  transition: color 0.2s, border-color 0.2s, background 0.2s;
+  transition:
+    color 0.2s,
+    border-color 0.2s,
+    background 0.2s;
 }
 
 .component-item:hover {
@@ -1880,23 +2242,29 @@ onUnmounted(() => {
   overflow: auto;
 }
 
+/* 画布按真实分辨率渲染后缩放，外层占位保持缩放后的尺寸 */
+.canvas-stage {
+  position: relative;
+  flex: none;
+}
+
 .layout-canvas {
   position: relative;
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  min-width: 720px;
-  min-height: 430px;
-  max-height: 680px;
-  padding: 16px;
+  gap: 16px;
+  padding: 12px;
   overflow: hidden;
   box-sizing: border-box;
   background:
     linear-gradient(rgb(64 158 255 / 4%) 1px, transparent 1px),
     linear-gradient(90deg, rgb(64 158 255 / 4%) 1px, transparent 1px),
     radial-gradient(circle at 50% 0%, #0f2036 0%, #080f1c 62%);
-  background-size: 32px 32px, 32px 32px, 100% 100%;
+  background-size:
+    32px 32px,
+    32px 32px,
+    100% 100%;
   border: 1px solid #263652;
   border-radius: 10px;
   box-shadow: inset 0 0 40px rgb(25 68 112 / 10%);
@@ -1939,6 +2307,15 @@ onUnmounted(() => {
   border: 1px solid rgb(64 158 255 / 25%);
   border-radius: 3px;
   pointer-events: none;
+  opacity: 0;
+  transform: scale(var(--canvas-inverse-scale, 1));
+  transform-origin: bottom right;
+  transition: opacity 0.2s ease;
+}
+
+.canvas-map-layer:hover .canvas-map-caption,
+.canvas-map-layer.selected .canvas-map-caption {
+  opacity: 1;
 }
 
 .canvas-map-toolbar {
@@ -1956,6 +2333,8 @@ onUnmounted(() => {
   border: 1px solid rgb(64 158 255 / 30%);
   border-radius: 999px;
   backdrop-filter: blur(4px);
+  transform: scale(var(--canvas-inverse-scale, 1));
+  transform-origin: top right;
 }
 
 .canvas-map-toolbar .el-button {
@@ -1987,37 +2366,29 @@ onUnmounted(() => {
   min-height: 76px;
   overflow: hidden;
   box-sizing: border-box;
-  background: #13243c;
-  border: 1px dashed #3a4d6c;
-  border-radius: 7px;
+  background: #16213e;
+  border: 1px solid rgb(64 158 255 / 12%);
+  border-radius: 8px;
+  box-shadow: inset 0 0 28px rgb(64 158 255 / 5%);
   cursor: pointer;
 }
 
 .canvas-header-zone.no-padding {
-  width: calc(100% + 32px);
-  margin-right: -16px;
-  margin-left: -16px;
+  width: calc(100% + 24px);
+  margin-right: -12px;
+  margin-left: -12px;
   border-radius: 0;
 }
 
 .canvas-header-zone:hover,
 .canvas-header-zone.selected {
-  border-color: #e6a23c;
-}
-
-.canvas-header-zone.selected,
-.canvas-zone.selected {
-  border-style: solid;
-  box-shadow: inset 0 0 0 1px currentcolor, 0 0 12px rgb(64 158 255 / 12%);
-}
-
-.canvas-header-zone.has-component {
-  border-style: solid;
+  outline: 2px solid #e6a23c;
+  outline-offset: -2px;
 }
 
 .canvas-zones {
   flex: 1;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
   min-height: 0;
 }
@@ -2025,26 +2396,113 @@ onUnmounted(() => {
 .canvas-zone {
   position: relative;
   display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
   min-height: 110px;
-  padding: 10px;
+  padding: 12px;
   overflow: hidden;
   box-sizing: border-box;
-  color: #409eff;
-  border: 1px dashed #3a4d6c;
-  border-radius: 7px;
   cursor: pointer;
+  border: 1px solid rgb(64 158 255 / 12%);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 4%),
+    inset 0 0 28px rgb(64 158 255 / 4%);
+}
+
+/* 与展示页一致的装饰角标 */
+.canvas-zone::before,
+.canvas-zone::after {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  content: "";
+  border-color: rgb(96 176 255 / 45%);
+  border-style: solid;
+}
+
+.canvas-zone::before {
+  top: 4px;
+  left: 4px;
+  border-width: 1px 0 0 1px;
+  border-top-left-radius: 4px;
+}
+
+.canvas-zone::after {
+  right: 4px;
+  bottom: 4px;
+  border-width: 0 1px 1px 0;
+  border-bottom-right-radius: 4px;
 }
 
 .canvas-zone:hover,
 .canvas-zone.selected {
-  border-color: #409eff;
+  outline: 2px solid #409eff;
+  outline-offset: -2px;
 }
 
-.canvas-zone.has-component {
-  border-style: solid;
+/* 不使用区域样式：不绘制边框、装饰角标与内边距，背景透明，外观由组件自身样式决定 */
+.canvas-zone.is-plain {
+  padding: 0;
+  border-color: transparent;
+  box-shadow: none;
 }
 
+.canvas-zone.is-plain::before,
+.canvas-zone.is-plain::after {
+  display: none;
+}
+
+/* 空区域与展示页一致：不显示边框和背景，仅悬停时提示可投放 */
+.canvas-zone.is-empty {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.canvas-zone.is-empty::before,
+.canvas-zone.is-empty::after {
+  display: none;
+}
+
+.canvas-zone.is-empty:hover {
+  border-style: dashed;
+  border-color: rgb(64 158 255 / 45%);
+}
+
+.canvas-zone.is-empty .zone-empty {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.canvas-zone.is-empty:hover .zone-empty {
+  opacity: 1;
+}
+
+.zone-title {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  padding-bottom: 6px;
+  color: #d7e7ff;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid rgb(64 158 255 / 18%);
+}
+
+.zone-title::before {
+  width: 3px;
+  height: 14px;
+  background: linear-gradient(180deg, #6cc6ff, #409eff);
+  border-radius: 2px;
+  box-shadow: 0 0 8px rgb(64 158 255 / 60%);
+  content: "";
+}
+
+/* 区域序号仅在悬停/选中时出现，避免干扰与展示页一致的视觉效果 */
 .zone-caption {
   position: absolute;
   top: 5px;
@@ -2056,12 +2514,21 @@ onUnmounted(() => {
   background: rgb(5 12 23 / 60%);
   border-radius: 3px;
   pointer-events: none;
+  opacity: 0;
+  transform: scale(var(--canvas-inverse-scale, 1));
+  transform-origin: top left;
+  transition: opacity 0.2s ease;
+}
+
+.canvas-zone:hover .zone-caption,
+.canvas-zone.selected .zone-caption {
+  opacity: 1;
 }
 
 .zone-components {
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-auto-rows: minmax(80px, 1fr);
+  flex-direction: column;
   gap: 8px;
   min-width: 0;
   min-height: 0;
@@ -2069,16 +2536,30 @@ onUnmounted(() => {
 
 .canvas-component {
   position: relative;
+  display: flex;
+  flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: rgb(8 17 31 / 24%);
-  border-radius: 5px;
 }
 
+/* 组件自身有高度时槽位跟随组件高度，其余组件没有高度则均分区域高度 */
+.canvas-component.has-own-height {
+  flex: 0 0 auto;
+}
+
+/* 绝对定位贴底的组件：槽位高度由组件实测高度回填（见 vDockHeight），并贴到区域底部 */
+.canvas-component.is-dock-bottom {
+  flex: 0 0 auto;
+  min-height: 0;
+  margin-top: auto;
+}
+
+/* 用 flex 拉伸组件根节点，绝对定位的组件（如底部视频面板）保持自身高度 */
 .canvas-component > :not(.remove-component) {
-  width: 100%;
-  height: 100%;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 
 .header-component {
@@ -2096,6 +2577,8 @@ onUnmounted(() => {
   min-height: 24px;
   padding: 0;
   opacity: 0.78;
+  transform: scale(var(--canvas-inverse-scale, 1));
+  transform-origin: top right;
 }
 
 .remove-component:hover {
@@ -2112,6 +2595,7 @@ onUnmounted(() => {
   color: #667a97;
   font-size: 12px;
   text-align: center;
+  transform: scale(var(--canvas-inverse-scale, 1));
 }
 
 .component-placeholder {
@@ -2312,12 +2796,20 @@ onUnmounted(() => {
 }
 
 .preview-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: 88vh;
   min-height: 480px;
   overflow: hidden;
   background: #080f1c;
   border-radius: 8px;
+}
+
+.preview-stage {
+  position: relative;
+  flex: none;
 }
 
 .component-panel::-webkit-scrollbar,
@@ -2388,10 +2880,6 @@ onUnmounted(() => {
   .canvas-toolbar {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .layout-canvas {
-    min-height: 500px;
   }
 }
 </style>

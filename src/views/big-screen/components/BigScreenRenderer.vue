@@ -1,70 +1,82 @@
 <script setup lang="ts">
-import { computed, provide, type CSSProperties } from 'vue'
-import { resolveScreenComponent } from '../component-registry'
-import { withAlpha } from '../color'
-import { createScreenMapRegistry, screenMapKey } from '../map-api'
-import type { BigScreen, ScreenComponent, ScreenNavigatePayload, ScreenZone } from '../types'
+import { computed, provide, type CSSProperties } from "vue";
+import { hasOwnHeight, resolveScreenComponent } from "../component-registry";
+import { withAlpha } from "../color";
+import { createScreenMapRegistry, screenMapKey } from "../map-api";
+import { getZoneColumnPercent } from "../model";
+import type { BigScreen, ScreenComponent, ScreenNavigatePayload, ScreenZone } from "../types";
 
 const props = withDefaults(
   defineProps<{
-    screen: BigScreen
-    fixedSize?: boolean
-    showEmptyPlaceholder?: boolean
+    screen: BigScreen;
+    fixedSize?: boolean;
+    showEmptyPlaceholder?: boolean;
   }>(),
   { fixedSize: true, showEmptyPlaceholder: true },
-)
+);
 
 const emit = defineEmits<{
-  navigate: [payload: ScreenNavigatePayload]
-}>()
+  navigate: [payload: ScreenNavigatePayload];
+}>();
 
-const mapRegistry = createScreenMapRegistry()
-provide(screenMapKey, mapRegistry)
+const mapRegistry = createScreenMapRegistry();
+provide(screenMapKey, mapRegistry);
 
 const screenStyle = computed(() =>
   props.fixedSize
     ? { width: `${props.screen.screenWidth}px`, height: `${props.screen.screenHeight}px` }
-    : { width: '100%', height: '100%' },
-)
+    : { width: "100%", height: "100%" },
+);
 
 const headerStyle = computed<CSSProperties | undefined>(() => {
-  const config = props.screen.headerZone.config
-  return config.heightMode === 'fixed' ? { height: `${config.height}px`, flex: 'none' } : undefined
-})
+  const config = props.screen.headerZone.config;
+  return config.heightMode === "fixed" ? { height: `${config.height}px`, flex: "none" } : undefined;
+});
 
-const mapZone = computed(() => props.screen.mapZone)
-const mapFullscreen = computed(() => props.screen.mapZone?.config.fullscreen === true)
+const mapZone = computed(() => props.screen.mapZone);
+const mapFullscreen = computed(() => props.screen.mapZone?.config.fullscreen === true);
 const showMap = computed(
   () =>
-    !!props.screen.mapZone?.component &&
-    (mapFullscreen.value || props.screen.template === 'map'),
-)
+    !!props.screen.mapZone?.component && (mapFullscreen.value || props.screen.template === "map"),
+);
 const mapLayerStyle = computed(() => ({
   opacity: props.screen.mapZone?.config.opacity ?? 0.9,
-}))
-const contentBgOpacity = computed(() => props.screen.mapZone?.config.contentOpacity ?? 1)
+}));
+const contentBgOpacity = computed(() => props.screen.mapZone?.config.contentOpacity ?? 1);
 
 const rendererStyle = computed<CSSProperties>(() => ({
-  ...(screenStyle.value ?? {}),
-  '--map-content-bg': String(contentBgOpacity.value),
-}))
+  ...screenStyle.value,
+  "--map-content-bg": String(contentBgOpacity.value),
+}));
 
-/** 透明度只作用于区域背景色，不影响文字与图表内容 */
+/** 全屏地图布局下，左右两列宽度跟随区域内组件的宽度，中间列占剩余空间 */
+const bodyStyle = computed<CSSProperties | undefined>(() => {
+  if (props.screen.template !== "map") return undefined;
+  const [leftZone, , rightZone] = props.screen.zones;
+  if (!leftZone || !rightZone) return undefined;
+  const screenWidth = props.screen.screenWidth;
+  return {
+    gridTemplateColumns: `${getZoneColumnPercent(leftZone, screenWidth)} minmax(0, 1fr) ${getZoneColumnPercent(rightZone, screenWidth)}`,
+  };
+});
+
+/** 透明度只作用于区域背景色，不影响文字与图表内容；未放置组件的区域整体透明 */
 function getZoneStyle(zone: ScreenZone): CSSProperties {
-  if (!mapFullscreen.value) return { background: zone.props.background }
-  return { background: withAlpha(zone.props.background, contentBgOpacity.value) }
+  if (zone.components.length === 0 || zone.props.plain) return { background: "transparent" };
+  if (!mapFullscreen.value) return { background: zone.props.background };
+  return { background: withAlpha(zone.props.background, contentBgOpacity.value) };
 }
 
 function handleZoneClick(zone: ScreenZone) {
   if (zone.props.navigateTo.screenId) {
-    emit('navigate', { navigateTo: zone.props.navigateTo })
+    emit("navigate", { navigateTo: zone.props.navigateTo });
   }
 }
 
 function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
-  if (!component.navigateTo.screenId) return
-  event.stopPropagation()
-  emit('navigate', { navigateTo: component.navigateTo })
+  if (!component.navigateTo.screenId) return;
+  event.stopPropagation();
+  emit("navigate", { navigateTo: component.navigateTo });
 }
 </script>
 
@@ -105,7 +117,7 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
       </div>
     </header>
 
-    <main class="screen-body">
+    <main class="screen-body" :style="bodyStyle">
       <section
         v-for="(zone, zoneIndex) in screen.zones"
         :key="zoneIndex"
@@ -113,7 +125,8 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
         :class="{
           'is-navigable': zone.props.navigateTo.screenId,
           'has-title': zone.props.title,
-          'is-empty': zone.components.length === 0 && !zone.props.title,
+          'is-empty': zone.components.length === 0,
+          'is-plain': zone.props.plain === true,
         }"
         :style="getZoneStyle(zone)"
         @click="handleZoneClick(zone)"
@@ -123,7 +136,10 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
           v-for="component in zone.components"
           :key="component.id"
           class="screen-component"
-          :class="{ 'is-navigable': component.navigateTo.screenId }"
+          :class="{
+            'is-navigable': component.navigateTo.screenId,
+            'has-own-height': hasOwnHeight(component),
+          }"
           @click="handleComponentClick($event, component)"
         >
           <component
@@ -133,7 +149,7 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
             :data-source="component.dataSource"
             :options="component.options"
           />
-          <div v-else class="component-placeholder">{{ component.label || '组件未加载' }}</div>
+          <div v-else class="component-placeholder">{{ component.label || "组件未加载" }}</div>
         </div>
         <div v-if="zone.components.length === 0 && showEmptyPlaceholder" class="zone-placeholder">
           区域 {{ zoneIndex + 1 }}
@@ -150,14 +166,17 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
   flex-direction: column;
   gap: 16px;
   box-sizing: border-box;
-  padding: 16px;
+  padding: 12px;
   overflow: hidden;
   color: #e0e6f0;
   background:
     linear-gradient(rgb(64 158 255 / 4%) 1px, transparent 1px),
     linear-gradient(90deg, rgb(64 158 255 / 4%) 1px, transparent 1px),
     radial-gradient(circle at 50% 0%, #101f36 0%, #080f1c 55%, #05070c 100%);
-  background-size: 40px 40px, 40px 40px, 100% 100%;
+  background-size:
+    40px 40px,
+    40px 40px,
+    100% 100%;
 }
 
 .screen-map-layer {
@@ -202,9 +221,9 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
 }
 
 .screen-header.no-padding {
-  width: calc(100% + 32px);
-  margin-right: -16px;
-  margin-left: -16px;
+  width: calc(100% + 24px);
+  margin-right: -12px;
+  margin-left: -12px;
   border-radius: 0;
 }
 
@@ -227,7 +246,8 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.layout-three-column .screen-body {
+.layout-three-column .screen-body,
+.layout-map .screen-body {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -254,50 +274,6 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.layout-map .screen-body {
-  grid-template-rows: minmax(0, 0.85fr) minmax(0, 1.6fr) minmax(0, 0.85fr);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-}
-
-.layout-map .screen-zone:nth-child(1) {
-  grid-row: 1 / 4;
-  grid-column: 1;
-}
-
-.layout-map .screen-zone:nth-child(2) {
-  grid-row: 1 / 4;
-  grid-column: 3;
-}
-
-/* 中间上方/下方区域：组件直接浮在地图上 */
-.layout-map .screen-zone:nth-child(3),
-.layout-map .screen-zone:nth-child(4) {
-  grid-column: 2;
-  background: transparent !important;
-  border-color: transparent;
-  box-shadow: none;
-}
-
-.layout-map .screen-zone:nth-child(3) {
-  grid-row: 1;
-}
-
-.layout-map .screen-zone:nth-child(4) {
-  grid-row: 3;
-}
-
-/* 兼容旧版 5 区域数据，超出的区域不渲染 */
-.layout-map .screen-zone:nth-child(n + 5) {
-  display: none;
-}
-
-.layout-map .screen-zone:nth-child(3)::before,
-.layout-map .screen-zone:nth-child(3)::after,
-.layout-map .screen-zone:nth-child(4)::before,
-.layout-map .screen-zone:nth-child(4)::after {
-  display: none;
-}
-
 .screen-renderer.map-fullscreen .screen-header {
   background: rgb(12 26 46 / var(--map-content-bg, 0.8));
   backdrop-filter: blur(2px);
@@ -320,9 +296,53 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
     inset 0 0 28px rgb(64 158 255 / 4%);
 }
 
-/* 空区域不拦截鼠标，让地图可以拖动、缩放 */
+/* 不使用区域样式：不绘制边框、装饰角标与内边距，背景透明，外观由组件自身样式决定 */
+.screen-zone.is-plain {
+  padding: 0;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.screen-zone.is-plain::before,
+.screen-zone.is-plain::after {
+  display: none;
+}
+
+/* 空区域不绘制边框且不拦截鼠标，让地图可以拖动、缩放 */
 .screen-zone.is-empty {
   pointer-events: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.screen-zone.is-empty::before,
+.screen-zone.is-empty::after {
+  display: none;
+}
+
+/* 全屏地图布局：中间列作为地图操作区，区域空白处（含组件外的留白）穿透给地图，组件本身仍可交互 */
+.layout-map .screen-zone:nth-child(2),
+.layout-map .screen-zone:nth-child(2) .screen-component {
+  pointer-events: none;
+}
+
+/* 中间列浮层：槽位高度跟随组件自身高度，组件在顶部/底部分布，中间留给地图 */
+.layout-map .screen-zone:nth-child(2) {
+  justify-content: space-between;
+}
+
+.layout-map .screen-zone:nth-child(2) .screen-component {
+  flex: 0 0 auto;
+  min-height: 120px;
+}
+
+/* 组件自带高度时槽位严格跟随组件，不再被最小高度撑开 */
+.layout-map .screen-zone:nth-child(2) .screen-component.has-own-height {
+  min-height: 0;
+}
+
+.layout-map .screen-zone:nth-child(2) .screen-component > * {
+  pointer-events: auto;
 }
 
 .screen-zone::before,
@@ -331,7 +351,7 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
   width: 14px;
   height: 14px;
   pointer-events: none;
-  content: '';
+  content: "";
   border-color: rgb(96 176 255 / 45%);
   border-style: solid;
 }
@@ -369,7 +389,7 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
   background: linear-gradient(180deg, #6cc6ff, #409eff);
   border-radius: 2px;
   box-shadow: 0 0 8px rgb(64 158 255 / 60%);
-  content: '';
+  content: "";
 }
 
 .screen-component {
@@ -377,6 +397,11 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* 组件自身有高度时槽位跟随组件高度，其余组件没有高度则均分区域高度 */
+.screen-component.has-own-height {
+  flex: 0 0 auto;
 }
 
 .is-navigable {

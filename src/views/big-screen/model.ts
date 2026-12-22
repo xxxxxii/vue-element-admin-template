@@ -22,7 +22,7 @@ export const layoutTemplates: Array<{
   { id: 'left-main', name: '左主右副', zoneCount: 3 },
   { id: 'dashboard', name: '仪表盘', zoneCount: 4 },
   { id: 'four-grid', name: '四宫格', zoneCount: 4 },
-  { id: 'map', name: '全屏地图', zoneCount: 4 },
+  { id: 'map', name: '全屏地图', zoneCount: 3 },
 ]
 
 export const createId = (prefix: string) =>
@@ -49,6 +49,7 @@ export const createDefaultZones = (count = 2): ScreenZone[] =>
     props: {
       title: '',
       background: '#1a1a2e',
+      plain: false,
       navigateTo: createNavigateTo(),
     },
   }))
@@ -65,6 +66,25 @@ export const createMapZone = (): ScreenMapZone => ({
 
 export const getTemplateZoneCount = (template: ScreenTemplate) =>
   layoutTemplates.find((item) => item.id === template)?.zoneCount ?? 2
+
+/** 组件未配置宽度时，区域列使用的默认最小宽度（px） */
+export const DEFAULT_ZONE_WIDTH = 320
+
+/** 区域列宽：优先取区域配置的宽度，其次取区域内组件宽度，都未配置时使用默认宽度 */
+export const getZoneColumnWidth = (zone: ScreenZone): number => {
+  const zoneWidth = zone.props.width
+  if (typeof zoneWidth === 'number' && zoneWidth > 0) return zoneWidth
+  const widths = zone.components
+    .map((component) => component.width)
+    .filter((width): width is number => typeof width === 'number' && width > 0)
+  return widths.length > 0 ? Math.max(...widths) : DEFAULT_ZONE_WIDTH
+}
+
+/** 把区域列宽换算成整屏宽度百分比，保证配置画布与线上展示比例一致 */
+export const getZoneColumnPercent = (zone: ScreenZone, screenWidth: number): string => {
+  const percent = screenWidth > 0 ? (getZoneColumnWidth(zone) / screenWidth) * 100 : 0
+  return `${percent.toFixed(4)}%`
+}
 
 export const createBigScreen = (name = '未命名大屏'): BigScreen => {
   const config: ScreenConfig = {
@@ -350,6 +370,7 @@ const normalizeComponent = (value: unknown): ScreenComponent | null => {
 const normalizeZone = (value: unknown): ScreenZone => {
   const raw = toRecord(value)
   const props = toRecord(raw?.props)
+  const width = typeof props?.width === 'number' && props.width > 0 ? props.width : null
   return {
     components: Array.isArray(raw?.components)
       ? raw.components
@@ -359,7 +380,9 @@ const normalizeZone = (value: unknown): ScreenZone => {
     props: {
       title: toString(props?.title),
       background: toString(props?.background, '#1a1a2e'),
+      plain: props?.plain === true,
       navigateTo: normalizeNavigateTo(props?.navigateTo),
+      ...(width ? { width } : {}),
     },
   }
 }

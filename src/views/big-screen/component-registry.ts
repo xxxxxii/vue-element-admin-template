@@ -94,3 +94,17 @@ export function resolveScreenComponent(component: ScreenComponent): Component | 
   if (component.isPreset) return component.type ? presetComponentMap[component.type] : undefined
   return component.name ? customComponentMap.value[component.name] : undefined
 }
+
+/** 高度由自身内容决定的组件：槽位高度跟随组件，不参与均分 */
+const ownHeightCustomComponents = new Set<string>(['centerTopMap'])
+
+export function hasOwnHeight(component: ScreenComponent): boolean {
+  return !component.isPreset && !!component.name && ownHeightCustomComponents.has(component.name)
+}
+
+/** 绝对定位贴底的组件：槽位需要按组件实际高度撑开并贴到区域底部 */
+const dockBottomCustomComponents = new Set<string>(['centerMap'])
+
+export function isDockBottom(component: ScreenComponent): boolean {
+  return !component.isPreset && !!component.name && dockBottomCustomComponents.has(component.name)
+}

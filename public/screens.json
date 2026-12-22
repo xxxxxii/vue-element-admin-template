@@ -15,11 +15,100 @@
             {
               "components": [
                 {
-                  "id": "component-line-demo",
+                  "id": "component-ops-line",
                   "type": "chart-line",
-                  "label": "年度收支趋势",
+                  "label": "月度经营趋势",
                   "icon": "DataLine",
                   "isPreset": true,
+                  "options": {
+                    "smooth": true,
+                    "area": true,
+                    "showLegend": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"xAxis\":[\"1月\",\"2月\",\"3月\",\"4月\",\"5月\",\"6月\",\"7月\",\"8月\",\"9月\",\"10月\",\"11月\",\"12月\"],\"series\":[{\"name\":\"营业收入\",\"data\":[820,932,901,934,1290,1330,1320,1450,1200,980,860,950]},{\"name\":\"运营成本\",\"data\":[620,732,701,734,1090,1130,1120,1250,1000,780,660,750]}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-ops-pie",
+                  "type": "chart-pie",
+                  "label": "业务收入占比",
+                  "icon": "PieChart",
+                  "isPreset": true,
+                  "options": {
+                    "ring": true,
+                    "showLegend": true,
+                    "showLabel": false
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"name\":\"智慧园区\",\"value\":335},{\"name\":\"数据服务\",\"value\":274},{\"name\":\"设备租赁\",\"value\":235},{\"name\":\"运维服务\",\"value\":210},{\"name\":\"其他\",\"value\":120}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-ops-ranking",
+                  "name": "RankingList",
+                  "label": "重点区域排行",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showBar": true,
+                    "maxItems": 5
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"name\":\"渝中区\",\"value\":1234,\"unit\":\"万\"},{\"name\":\"江北区\",\"value\":987,\"unit\":\"万\"},{\"name\":\"沙坪坝\",\"value\":856,\"unit\":\"万\"},{\"name\":\"南岸区\",\"value\":456,\"unit\":\"万\"},{\"name\":\"万州区\",\"value\":267,\"unit\":\"万\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#111c30",
+                "plain": true,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                },
+                "width": 450
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-1797907056165-byyrwc",
+                  "name": "centerTopMap",
+                  "label": "地图顶部",
+                  "isPreset": false,
+                  "width": null,
                   "dataSource": {
                     "type": "mock",
                     "json": "",
@@ -35,11 +124,11 @@
                   }
                 },
                 {
-                  "id": "component-1797821866363-080vt8",
-                  "type": "chart-pie",
-                  "label": "饼图",
-                  "icon": "PieChart",
-                  "isPreset": true,
+                  "id": "component-1797920122894-4ngffh",
+                  "name": "centerMap",
+                  "label": "监控视频",
+                  "isPreset": false,
+                  "width": null,
                   "dataSource": {
                     "type": "mock",
                     "json": "",
@@ -58,6 +147,7 @@
               "props": {
                 "title": "",
                 "background": "#111c30",
+                "plain": false,
                 "navigateTo": {
                   "screenId": "",
                   "passClickData": true,
@@ -68,14 +158,19 @@
             {
               "components": [
                 {
-                  "id": "component-bar-demo",
+                  "id": "component-ops-bar",
                   "type": "chart-bar",
-                  "label": "半年度销售分析",
+                  "label": "季度销售对比",
                   "icon": "Histogram",
                   "isPreset": true,
+                  "options": {
+                    "showLegend": true,
+                    "showValue": true,
+                    "barWidth": 35
+                  },
                   "dataSource": {
-                    "type": "mock",
-                    "json": "",
+                    "type": "json",
+                    "json": "{\"xAxis\":[\"Q1\",\"Q2\",\"Q3\",\"Q4\"],\"series\":[{\"name\":\"销售额\",\"data\":[320,450,380,520]},{\"name\":\"利润\",\"data\":[120,180,150,210]}]}",
                     "api": "",
                     "method": "GET",
                     "body": "",
@@ -88,14 +183,42 @@
                   }
                 },
                 {
-                  "id": "component-1797821872593-oy0s85",
+                  "id": "component-ops-progress",
+                  "name": "ProgressRing",
+                  "label": "核心目标完成度",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showLabel": true,
+                    "ringSize": 68
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"label\":\"年度营收\",\"value\":78,\"total\":100,\"unit\":\"%\",\"color\":\"#409eff\"},{\"label\":\"客户增长\",\"value\":64,\"total\":100,\"unit\":\"%\",\"color\":\"#67c23a\"},{\"label\":\"项目交付\",\"value\":92,\"total\":100,\"unit\":\"%\",\"color\":\"#e6a23c\"},{\"label\":\"回款率\",\"value\":51,\"total\":100,\"unit\":\"%\",\"color\":\"#f56c6c\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-ops-table",
                   "type": "table",
-                  "label": "数据表格",
+                  "label": "重点项目进度",
                   "icon": "Grid",
                   "isPreset": true,
+                  "options": {
+                    "striped": true,
+                    "compact": false
+                  },
                   "dataSource": {
-                    "type": "mock",
-                    "json": "",
+                    "type": "json",
+                    "json": "{\"columns\":[{\"key\":\"name\",\"label\":\"项目\"},{\"key\":\"progress\",\"label\":\"进度\"},{\"key\":\"owner\",\"label\":\"负责人\"},{\"key\":\"status\",\"label\":\"状态\"}],\"rows\":[{\"name\":\"智慧园区一期\",\"progress\":\"85%\",\"owner\":\"张伟\",\"status\":\"进行中\"},{\"name\":\"数据中台建设\",\"progress\":\"62%\",\"owner\":\"李娜\",\"status\":\"进行中\"},{\"name\":\"设备巡检平台\",\"progress\":\"100%\",\"owner\":\"王强\",\"status\":\"已完成\"},{\"name\":\"客户运营系统\",\"progress\":\"34%\",\"owner\":\"赵敏\",\"status\":\"延迟\"}]}",
                     "api": "",
                     "method": "GET",
                     "body": "",
@@ -110,36 +233,14 @@
               ],
               "props": {
                 "title": "",
-                "background": "#111c30",
-                "navigateTo": {
-                  "screenId": "",
-                  "passClickData": true,
-                  "paramsJson": "{}"
-                }
-              }
-            },
-            {
-              "components": [],
-              "props": {
-                "title": "",
                 "background": "#1a1a2e",
+                "plain": true,
                 "navigateTo": {
                   "screenId": "",
                   "passClickData": true,
                   "paramsJson": "{}"
-                }
-              }
-            },
-            {
-              "components": [],
-              "props": {
-                "title": "",
-                "background": "#1a1a2e",
-                "navigateTo": {
-                  "screenId": "",
-                  "passClickData": true,
-                  "paramsJson": "{}"
-                }
+                },
+                "width": 450
               }
             }
           ],
@@ -187,7 +288,7 @@
                 "pitch": 30,
                 "rotation": 0,
                 "roam": true,
-                "maskOpacity": 0.5,
+                "maskOpacity": 0.55,
                 "maskEnabled": true,
                 "zoomScale": 0.8,
                 "maskColor": "#002e6e"
@@ -237,6 +338,7 @@
               "props": {
                 "title": "",
                 "background": "#1a1a2e",
+                "plain": false,
                 "navigateTo": {
                   "screenId": "",
                   "passClickData": true,
@@ -249,6 +351,7 @@
               "props": {
                 "title": "",
                 "background": "#1a1a2e",
+                "plain": false,
                 "navigateTo": {
                   "screenId": "",
                   "passClickData": true,

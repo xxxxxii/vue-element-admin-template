@@ -90,6 +90,24 @@ export interface ScreenMapApi {
   getInstance: () => AmapMap | null
   /** 当前大屏中是否存在已初始化的地图 */
   isAvailable: () => boolean
+  /** 绘制/覆盖地图上的数据标记点 */
+  setMarkers: (markers: ScreenMapMarker[]) => void
+  /** 清除地图上的数据标记点 */
+  clearMarkers: () => void
+}
+
+/** 地图数据标记点：由其他组件配置后调用地图绘制 */
+export interface ScreenMapMarker {
+  /** 经度 */
+  lng: number
+  /** 纬度 */
+  lat: number
+  /** 名称 */
+  name?: string
+  /** 数值或文本 */
+  value?: string | number
+  /** 标记颜色 */
+  color?: string
 }
 
 export interface ScreenMapRegistry {
@@ -100,6 +118,8 @@ export interface ScreenMapRegistry {
   getOptions: () => ResolvedMapVisualOptions
   getInstance: () => AmapMap | null
   isAvailable: () => boolean
+  setMarkers: (markers: ScreenMapMarker[]) => void
+  clearMarkers: () => void
 }
 
 export const screenMapKey: InjectionKey<ScreenMapRegistry> = Symbol('big-screen-map')
@@ -110,6 +130,8 @@ export function createScreenMapRegistry(): ScreenMapRegistry {
   let applied: ScreenMapVisualOptions = {}
   /** 地图尚未挂载时的待应用配置 */
   let pending: ScreenMapVisualOptions = {}
+  /** 最近一次设置的标记点，地图重新挂载时自动恢复 */
+  let markers: ScreenMapMarker[] | null = null
 
   return {
     register(api) {
@@ -117,6 +139,7 @@ export function createScreenMapRegistry(): ScreenMapRegistry {
       const queued = { ...applied, ...pending }
       if (Object.keys(queued).length > 0) api.update(queued)
       pending = {}
+      if (markers) api.setMarkers(markers)
     },
     unregister(api) {
       if (current === api) current = null
@@ -139,6 +162,14 @@ export function createScreenMapRegistry(): ScreenMapRegistry {
     },
     isAvailable() {
       return current !== null
+    },
+    setMarkers(next) {
+      markers = next
+      current?.setMarkers(next)
+    },
+    clearMarkers() {
+      markers = null
+      current?.clearMarkers()
     },
   }
 }
@@ -171,6 +202,12 @@ export function useScreenMapApi(): ScreenMapApi {
     },
     isAvailable() {
       return registry?.isAvailable() ?? false
+    },
+    setMarkers(markers) {
+      registry?.setMarkers(markers)
+    },
+    clearMarkers() {
+      registry?.clearMarkers()
     },
   }
 }
