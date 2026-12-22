@@ -86,14 +86,20 @@ export const getZoneColumnPercent = (zone: ScreenZone, screenWidth: number): str
   return `${percent.toFixed(4)}%`
 }
 
-export const createBigScreen = (name = '未命名大屏'): BigScreen => {
+export const createBigScreen = (
+  name = '未命名大屏',
+  template: ScreenTemplate = 'two-column',
+): BigScreen => {
+  const mapZone = createMapZone()
+  // 全屏地图布局默认让地图铺满画布，作为三列区域的背景
+  if (template === 'map') mapZone.config.fullscreen = true
   const config: ScreenConfig = {
-    template: 'two-column',
+    template,
     screenWidth: 1920,
     screenHeight: 1080,
-    zones: createDefaultZones(2),
+    zones: createDefaultZones(getTemplateZoneCount(template)),
     headerZone: createHeaderZone(),
-    mapZone: createMapZone(),
+    mapZone,
   }
   return {
     id: createId('screen'),

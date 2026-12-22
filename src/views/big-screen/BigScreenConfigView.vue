@@ -13,6 +13,7 @@ import {
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
+  ArrowRight,
   Bottom,
   Box,
   Close,
@@ -24,6 +25,7 @@ import {
 
 import AppLoading from "@/components/AppLoading.vue";
 import BigScreenRenderer from "./components/BigScreenRenderer.vue";
+import ComponentPreview from "./components/ComponentPreview.vue";
 import {
   customComponents,
   hasOwnHeight,
@@ -83,6 +85,23 @@ type SelectedZoneType = "header" | "body" | "map";
 
 const DISPLAY_ROUTE = "/big-screen-display";
 const DRAG_MIME = "application/x-big-screen-component";
+const CONFIG_THEME_STORAGE_KEY = "big-screen-config-theme";
+const configThemeOptions = [
+  { value: "warm", label: "暖白" },
+  { value: "deep", label: "深蓝" },
+  { value: "mint", label: "灰青" },
+] as const;
+type ConfigTheme = (typeof configThemeOptions)[number]["value"];
+
+function isConfigTheme(value: string | null): value is ConfigTheme {
+  return configThemeOptions.some((option) => option.value === value);
+}
+
+const savedConfigTheme = localStorage.getItem(CONFIG_THEME_STORAGE_KEY);
+const configTheme = ref<ConfigTheme>(isConfigTheme(savedConfigTheme) ? savedConfigTheme : "warm");
+watch(configTheme, (theme) => {
+  localStorage.setItem(CONFIG_THEME_STORAGE_KEY, theme);
+});
 
 const router = useRouter();
 // 画布内的地图同样注册地图 API，便于在编辑态直接看到组件绘制的标记
@@ -94,6 +113,8 @@ const currentScreenId = ref("");
 const draft = ref<BigScreen | null>(null);
 const selectedZoneType = ref<SelectedZoneType>("body");
 const selectedZoneIndex = ref(0);
+/** 属性面板中展开配置的组件；默认不展开，避免一次渲染全部组件配置导致卡顿 */
+const expandedComponentId = ref("");
 const customSearchKey = ref("");
 const previewVisible = ref(false);
 const previewReady = ref(false);
@@ -252,6 +273,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function resetSelection(): void {
   selectedZoneType.value = "body";
   selectedZoneIndex.value = 0;
+  expandedComponentId.value = "";
 }
 
 function setDraft(screen: BigScreen | null): void {
@@ -335,31 +357,33 @@ async function runPersist(
   }
 }
 
-async function handleNewScreen(): Promise<void> {
-  let name: string;
-  try {
-    const result = await ElMessageBox.prompt("请输入大屏名称", "新建大屏", {
-      confirmButtonText: "确定",
-      cancelButtonText: "取消",
-      inputPlaceholder: "请输入非空且唯一的名称",
-      inputValidator: (value: string) => {
-        const normalizedName = value?.trim() ?? "";
-        if (!normalizedName) return "大屏名称不能为空";
-        if (screenList.value.some((screen) => screen.name.trim() === normalizedName)) {
-          return "大屏名称已存在";
-        }
-        return true;
-      },
-    });
-    name = result.value.trim();
-  } catch (error) {
-    if (!isDialogCancel(error)) ElMessage.error(getErrorMessage(error));
+const newScreenDialogVisible = ref(false);
+const newScreenName = ref("");
+const newScreenTemplate = ref<ScreenTemplate>("two-column");
+const newScreenError = ref("");
+
+function handleNewScreen(): void {
+  newScreenName.value = "";
+  newScreenTemplate.value = "two-column";
+  newScreenError.value = "";
+  newScreenDialogVisible.value = true;
+}
+
+async function confirmNewScreen(): Promise<void> {
+  const name = newScreenName.value.trim();
+  if (!name) {
+    newScreenError.value = "大屏名称不能为空";
+    return;
+  }
+  if (screenList.value.some((screen) => screen.name.trim() === name)) {
+    newScreenError.value = "大屏名称已存在";
     return;
   }
 
-  const screen = createBigScreen(name);
+  const screen = createBigScreen(name, newScreenTemplate.value);
   screenList.value = [...screenList.value, cloneBigScreen(screen)];
   setDraft(screen);
+  newScreenDialogVisible.value = false;
   await runPersist(() => bigScreenRepository.createScreen(cloneBigScreen(screen)), "新建大屏成功");
 }
 
@@ -525,6 +549,20 @@ function selectTemplate(template: ScreenTemplate): void {
   selectedZoneIndex.value = Math.min(selectedZoneIndex.value, zoneCount - 1);
 }
 
+const layoutDialogVisible = ref(false);
+const layoutDraftTemplate = ref<ScreenTemplate>("two-column");
+
+function openLayoutDialog(): void {
+  if (!draft.value) return;
+  layoutDraftTemplate.value = draft.value.template;
+  layoutDialogVisible.value = true;
+}
+
+function confirmLayout(): void {
+  selectTemplate(layoutDraftTemplate.value);
+  layoutDialogVisible.value = false;
+}
+
 function createScreenComponent(definition: ComponentDefinition): ScreenComponent {
   const base = {
     id: createId("component"),
@@ -548,7 +586,26 @@ function createScreenComponent(definition: ComponentDefinition): ScreenComponent
   };
 }
 
+/** 组件列表悬停预览：仅在悬停时渲染一个组件实例，避免整列表常驻渲染 */
+const previewDefinition = ref<ComponentDefinition | null>(null);
+const previewStyle = ref<CSSProperties>({});
+const previewComponent = computed<ScreenComponent | null>(() =>
+  previewDefinition.value ? createScreenComponent(previewDefinition.value) : null,
+);
+
+function showComponentPreview(definition: ComponentDefinition, event: MouseEvent): void {
+  previewDefinition.value = definition;
+  const left = Math.min(event.clientX + 18, window.innerWidth - 352);
+  const top = Math.min(Math.max(event.clientY - 40, 8), window.innerHeight - 240);
+  previewStyle.value = { left: `${left}px`, top: `${top}px` };
+}
+
+function hideComponentPreview(): void {
+  previewDefinition.value = null;
+}
+
 function handleDragStart(event: DragEvent, definition: ComponentDefinition): void {
+  hideComponentPreview();
   if (!event.dataTransfer) return;
   event.dataTransfer.effectAllowed = "copy";
   event.dataTransfer.setData(DRAG_MIME, JSON.stringify(definition));
@@ -589,9 +646,13 @@ function getDraggedDefinition(event: DragEvent): ComponentDefinition | null {
 
 function selectHeaderZone(): void {
   selectedZoneType.value = "header";
+  expandedComponentId.value = draft.value?.headerZone.component?.id ?? "";
 }
 
 function selectZone(index: number): void {
+  if (selectedZoneType.value !== "body" || selectedZoneIndex.value !== index) {
+    expandedComponentId.value = "";
+  }
   selectedZoneType.value = "body";
   selectedZoneIndex.value = index;
 }
@@ -599,6 +660,19 @@ function selectZone(index: number): void {
 function selectMapZone(): void {
   if (!draft.value?.mapZone.component) return;
   selectedZoneType.value = "map";
+  expandedComponentId.value = draft.value.mapZone.component.id;
+}
+
+/** 属性面板同时只展开一个组件的配置，其余组件只渲染标题行 */
+function toggleComponentOptions(componentId: string): void {
+  expandedComponentId.value = expandedComponentId.value === componentId ? "" : componentId;
+}
+
+/** 画布中点击组件：选中所在区域并展开该组件配置 */
+function selectCanvasComponent(zoneIndex: number, componentId: string): void {
+  selectedZoneType.value = "body";
+  selectedZoneIndex.value = zoneIndex;
+  expandedComponentId.value = componentId;
 }
 
 function addMapComponent(): void {
@@ -655,6 +729,7 @@ function removeHeaderComponent(): void {
 function removeZoneComponent(zoneIndex: number, componentId: string): void {
   const zone = draft.value?.zones[zoneIndex];
   if (!zone) return;
+  if (expandedComponentId.value === componentId) expandedComponentId.value = "";
   zone.components = zone.components.filter((component) => component.id !== componentId);
 }
 
@@ -987,7 +1062,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="big-screen-config">
+  <div class="big-screen-config" :data-theme="configTheme">
     <AppLoading :visible="loading" :fullscreen="false" />
     <section class="panel screen-settings">
       <div class="screen-primary-row">
@@ -1012,6 +1087,23 @@ onUnmounted(() => {
           <el-input v-model="draft.name" maxlength="50" placeholder="大屏名称" />
         </div>
         <div class="screen-actions">
+          <div class="field-inline theme-field">
+            <span class="field-label">主题</span>
+            <el-radio-group
+              v-model="configTheme"
+              class="theme-switch"
+              size="small"
+              aria-label="配置页主题"
+            >
+              <el-radio-button
+                v-for="theme in configThemeOptions"
+                :key="theme.value"
+                :value="theme.value"
+              >
+                {{ theme.label }}
+              </el-radio-button>
+            </el-radio-group>
+          </div>
           <el-tag class="mode-tag" type="info" effect="plain" title="大屏数据来源模式">
             {{ bigScreenModeLabel }}
           </el-tag>
@@ -1083,29 +1175,8 @@ onUnmounted(() => {
         <el-button type="success" :loading="saving" @click="handlePublish">
           {{ currentVersion?.published ? "重新发布" : "发布并启用" }}
         </el-button>
+        <el-button @click="openLayoutDialog">修改布局</el-button>
         <el-button @click="openVersionDialog">版本管理</el-button>
-      </div>
-    </section>
-
-    <section v-if="draft" class="panel template-settings">
-      <div class="section-heading">
-        <span>布局模板</span>
-        <span class="section-subtitle">切换布局会保留可复用的区域配置</span>
-      </div>
-      <div class="template-options">
-        <button
-          v-for="template in layoutTemplates"
-          :key="template.id"
-          type="button"
-          class="template-option"
-          :class="{ active: draft.template === template.id }"
-          @click="selectTemplate(template.id)"
-        >
-          <span class="template-preview grid-layout" :class="`grid-${template.id}`">
-            <span v-for="index in template.zoneCount" :key="index" class="template-cell"></span>
-          </span>
-          <span class="template-name">{{ template.name }}</span>
-        </button>
       </div>
     </section>
 
@@ -1118,10 +1189,13 @@ onUnmounted(() => {
             :key="component.type"
             class="component-item"
             draggable="true"
+            :title="component.label"
             @dragstart="handleDragStart($event, component)"
+            @mouseenter="showComponentPreview(component, $event)"
+            @mouseleave="hideComponentPreview"
           >
             <el-icon :size="20"><component :is="component.icon" /></el-icon>
-            <span>{{ component.label }}</span>
+            <span class="component-label">{{ component.label }}</span>
           </div>
         </div>
 
@@ -1133,7 +1207,10 @@ onUnmounted(() => {
             :key="component.name"
             class="component-item"
             draggable="true"
+            :title="component.label"
             @dragstart="handleDragStart($event, component)"
+            @mouseenter="showComponentPreview(component, $event)"
+            @mouseleave="hideComponentPreview"
           >
             <el-icon :size="20"><Box /></el-icon>
             <span class="component-label">{{ component.label }}</span>
@@ -1306,6 +1383,7 @@ onUnmounted(() => {
                         'has-own-height': hasOwnHeight(component),
                         'is-dock-bottom': isDockBottom(component),
                       }"
+                      @click.stop="selectCanvasComponent(zoneIndex, component.id)"
                     >
                       <component
                         :is="resolveScreenComponent(component)"
@@ -1487,14 +1565,24 @@ onUnmounted(() => {
             class="property-section component-property-section"
           >
             <div class="property-section-title">组件配置</div>
+            <div v-if="!expandedComponentId" class="field-hint component-options-tip">
+              点击组件名称展开配置，同时仅展开一个组件
+            </div>
             <div
               v-for="(component, componentIndex) in selectedComponents"
               :key="component.id"
               class="component-properties"
             >
-              <div class="component-properties-title">
-                <span class="component-name" :title="component.label">{{ component.label }}</span>
-                <span class="component-toolbar">
+              <div
+                class="component-properties-title"
+                :class="{ 'is-expanded': expandedComponentId === component.id }"
+                @click="toggleComponentOptions(component.id)"
+              >
+                <span class="component-name" :title="component.label">
+                  <el-icon class="component-expand-icon"><ArrowRight /></el-icon>
+                  {{ component.label }}
+                </span>
+                <span class="component-toolbar" @click.stop>
                   <template v-if="selectedZoneType === 'body'">
                     <el-tooltip content="上移" placement="top">
                       <el-button
@@ -1528,7 +1616,11 @@ onUnmounted(() => {
               </div>
 
               <el-form-item
-                v-if="selectedZoneType === 'body' && draft.zones.length > 1"
+                v-if="
+                  selectedZoneType === 'body' &&
+                  draft.zones.length > 1 &&
+                  expandedComponentId === component.id
+                "
                 label="所在区域"
               >
                 <el-select
@@ -1544,8 +1636,23 @@ onUnmounted(() => {
                 </el-select>
               </el-form-item>
 
+              <el-form-item
+                v-if="component.isPreset && expandedComponentId === component.id"
+                label="组件名称"
+              >
+                <el-input
+                  v-model="component.label"
+                  maxlength="20"
+                  placeholder="组件名称，同时作为图表标题"
+                />
+              </el-form-item>
+
               <section
-                v-if="getComponentOptions(component).length > 0"
+                v-if="
+                  component.isPreset &&
+                  expandedComponentId === component.id &&
+                  getComponentOptions(component).length > 0
+                "
                 class="component-option-section"
               >
                 <div class="component-option-head">
@@ -1607,7 +1714,13 @@ onUnmounted(() => {
                 </el-form-item>
               </section>
 
-              <template v-if="selectedZoneType !== 'map'">
+              <template
+                v-if="
+                  component.isPreset &&
+                  selectedZoneType !== 'map' &&
+                  expandedComponentId === component.id
+                "
+              >
                 <el-form-item label="数据源">
                   <el-radio-group v-model="component.dataSource.type">
                     <el-radio-button value="mock">Mock</el-radio-button>
@@ -1666,7 +1779,7 @@ onUnmounted(() => {
                 </el-form-item>
               </template>
 
-              <template v-if="selectedZoneType !== 'map'">
+              <template v-if="selectedZoneType !== 'map' && expandedComponentId === component.id">
                 <div class="component-navigate-title">
                   组件跳转
                   <span v-if="selectedZoneType === 'body'">覆盖区域配置</span>
@@ -1717,6 +1830,28 @@ onUnmounted(() => {
       </el-empty>
     </section>
 
+    <div
+      v-if="previewComponent"
+      class="component-preview-pop"
+      :style="previewStyle"
+      aria-hidden="true"
+    >
+      <div class="component-preview-title">{{ previewComponent.label }}</div>
+      <div class="component-preview-body">
+        <div class="component-preview-stage">
+          <ComponentPreview>
+            <component
+              :is="resolveScreenComponent(previewComponent)"
+              v-if="resolveScreenComponent(previewComponent)"
+              :title="previewComponent.label"
+              :data-source="previewComponent.dataSource"
+              :options="previewComponent.options"
+            />
+          </ComponentPreview>
+        </div>
+      </div>
+    </div>
+
     <input
       ref="importInputRef"
       class="import-input"
@@ -1724,6 +1859,64 @@ onUnmounted(() => {
       accept=".json,application/json"
       @change="handleImportFile"
     />
+
+    <el-dialog v-model="newScreenDialogVisible" title="新建大屏" width="560px" top="10vh">
+      <el-form label-position="top" size="small" @submit.prevent>
+        <el-form-item label="大屏名称" :error="newScreenError" required>
+          <el-input
+            v-model="newScreenName"
+            maxlength="30"
+            placeholder="请输入非空且唯一的名称"
+            @input="newScreenError = ''"
+            @keyup.enter="confirmNewScreen"
+          />
+        </el-form-item>
+        <el-form-item label="布局模板">
+          <div class="template-options new-screen-templates">
+            <button
+              v-for="template in layoutTemplates"
+              :key="template.id"
+              type="button"
+              class="template-option"
+              :class="{ active: newScreenTemplate === template.id }"
+              @click="newScreenTemplate = template.id"
+            >
+              <span class="template-preview grid-layout" :class="`grid-${template.id}`">
+                <span v-for="index in template.zoneCount" :key="index" class="template-cell"></span>
+              </span>
+              <span class="template-name">{{ template.name }}</span>
+            </button>
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="newScreenDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmNewScreen">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="layoutDialogVisible" title="修改布局" width="560px" top="10vh">
+      <div class="field-hint layout-dialog-tip">切换布局会保留可复用的区域配置</div>
+      <div class="template-options new-screen-templates">
+        <button
+          v-for="template in layoutTemplates"
+          :key="template.id"
+          type="button"
+          class="template-option"
+          :class="{ active: layoutDraftTemplate === template.id }"
+          @click="layoutDraftTemplate = template.id"
+        >
+          <span class="template-preview grid-layout" :class="`grid-${template.id}`">
+            <span v-for="index in template.zoneCount" :key="index" class="template-cell"></span>
+          </span>
+          <span class="template-name">{{ template.name }}</span>
+        </button>
+      </div>
+      <template #footer>
+        <el-button @click="layoutDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmLayout">确定</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="versionDialogVisible" title="版本管理" width="720px" top="8vh">
       <div class="version-toolbar">
@@ -1815,18 +2008,71 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  width: 100%;
   min-width: 0;
   min-height: calc(100vh - 150px);
+  padding: 16px;
   box-sizing: border-box;
-  color: #dce7f5;
+  color: var(--bs-text);
+  background: var(--bs-page-bg);
+  border-radius: 12px;
+  /* 三套主题共享控件变量，切换时同步更新面板、表单与操作按钮 */
+  --el-bg-color: var(--bs-panel-elevated);
+  --el-bg-color-overlay: var(--bs-panel-elevated);
+  --el-fill-color: var(--bs-control-hover);
+  --el-fill-color-light: var(--bs-control-bg);
+  --el-fill-color-lighter: var(--bs-inset-bg);
+  --el-fill-color-blank: var(--bs-panel-elevated);
+  --el-text-color-primary: var(--bs-heading);
+  --el-text-color-regular: var(--bs-text);
+  --el-text-color-secondary: var(--bs-secondary);
+  --el-text-color-placeholder: var(--bs-muted);
+  --el-border-color: var(--bs-border-strong);
+  --el-border-color-light: var(--bs-border);
+  --el-border-color-lighter: var(--bs-border-soft);
+  --el-disabled-bg-color: var(--bs-inset-bg);
+  --el-disabled-text-color: var(--bs-muted);
+  --el-disabled-border-color: var(--bs-border-soft);
+  --el-switch-off-color: var(--bs-border-strong);
+  --el-color-primary: var(--bs-accent);
+  --el-color-primary-light-3: var(--bs-accent-hover);
+  --el-color-primary-light-5: var(--bs-primary-light-5);
+  --el-color-primary-light-7: var(--bs-primary-light-7);
+  --el-color-primary-light-8: var(--bs-primary-light-8);
+  --el-color-primary-light-9: var(--bs-primary-light-9);
+  --el-color-primary-dark-2: var(--bs-primary-dark-2);
+}
+
+/* 滚动条使用低对比中性色，避免成为视觉焦点 */
+.big-screen-config * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bs-scrollbar) transparent;
+}
+
+.big-screen-config *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.big-screen-config *::-webkit-scrollbar-thumb {
+  background: var(--bs-scrollbar);
+  border-radius: 4px;
+}
+
+.big-screen-config *::-webkit-scrollbar-thumb:hover {
+  background: var(--bs-scrollbar-hover);
+}
+
+.big-screen-config *::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .panel {
   box-sizing: border-box;
-  border: 1px solid #22314b;
+  border: 1px solid var(--bs-border);
   border-radius: 10px;
-  background: linear-gradient(145deg, #121c2f 0%, #0f1728 100%);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+  background: var(--bs-panel-bg);
+  box-shadow: var(--bs-panel-shadow);
 }
 
 .screen-settings {
@@ -1887,14 +2133,14 @@ onUnmounted(() => {
 
 .field-label {
   flex: none;
-  color: #9eacc2;
+  color: var(--bs-secondary);
   font-size: 13px;
 }
 
 .field-hint,
 .section-subtitle,
 .canvas-meta {
-  color: #72839e;
+  color: var(--bs-muted);
   font-size: 12px;
 }
 
@@ -1921,30 +2167,22 @@ onUnmounted(() => {
 }
 
 .size-separator {
-  color: #71809a;
-}
-
-.template-settings {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 14px 18px;
-  overflow-x: auto;
-}
-
-.section-heading {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 5px;
-  color: #ecf3ff;
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--bs-muted);
 }
 
 .template-options {
   display: flex;
   gap: 10px;
+}
+
+/* 新建大屏弹窗中模板需要换行展示 */
+.new-screen-templates {
+  flex-wrap: wrap;
+}
+
+.layout-dialog-tip {
+  display: block;
+  margin-bottom: 10px;
 }
 
 .template-option {
@@ -1953,10 +2191,10 @@ onUnmounted(() => {
   gap: 6px;
   width: 112px;
   padding: 8px;
-  color: #9fb0c8;
+  color: var(--bs-secondary);
   font: inherit;
-  background: #101a2d;
-  border: 1px solid #293852;
+  background: var(--bs-control-bg);
+  border: 1px solid var(--bs-border-strong);
   border-radius: 8px;
   cursor: pointer;
   transition:
@@ -1967,9 +2205,9 @@ onUnmounted(() => {
 
 .template-option:hover,
 .template-option.active {
-  color: #77b8ff;
-  background: #122642;
-  border-color: #409eff;
+  color: var(--bs-accent-text);
+  background: var(--bs-accent-soft);
+  border-color: var(--bs-accent);
   transform: translateY(-1px);
 }
 
@@ -1979,19 +2217,19 @@ onUnmounted(() => {
   gap: 3px;
   padding: 4px;
   box-sizing: border-box;
-  background: #09111f;
+  background: var(--bs-inset-bg);
   border-radius: 4px;
 }
 
 .template-cell {
   min-width: 0;
   min-height: 0;
-  background: #28517d;
+  background: var(--bs-preview-cell);
   border-radius: 2px;
 }
 
 .template-option.active .template-cell {
-  background: #409eff;
+  background: var(--bs-accent);
 }
 
 .template-name {
@@ -2047,30 +2285,28 @@ onUnmounted(() => {
 
 .config-body {
   display: grid;
-  grid-template-columns: 190px minmax(420px, 1fr) 340px;
+  grid-template-columns: 240px minmax(420px, 1fr) 340px;
   gap: 14px;
-  align-items: start;
+  /* 左右两侧工具栏同高对齐 */
+  align-items: stretch;
   min-width: 0;
 }
 
 .component-panel,
 .property-panel {
   min-width: 0;
+  max-height: 820px;
   padding: 16px;
-}
-
-.component-panel {
-  max-height: 800px;
   overflow-y: auto;
 }
 
 .panel-title {
   margin-bottom: 12px;
   padding-bottom: 10px;
-  color: #edf4ff;
+  color: var(--bs-heading);
   font-size: 14px;
   font-weight: 600;
-  border-bottom: 1px solid #25344e;
+  border-bottom: 1px solid var(--bs-border);
 }
 
 .custom-panel-title {
@@ -2087,7 +2323,7 @@ onUnmounted(() => {
   display: flex;
   gap: 6px;
   align-items: center;
-  color: #c6d4e6;
+  color: var(--bs-text);
   font-size: 12px;
 }
 
@@ -2113,7 +2349,7 @@ onUnmounted(() => {
 }
 
 .map-panel-hint {
-  color: #5c6f8c;
+  color: var(--bs-muted);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -2138,10 +2374,10 @@ onUnmounted(() => {
   gap: 9px;
   min-width: 0;
   padding: 10px;
-  color: #b9c9df;
+  color: var(--bs-text);
   font-size: 13px;
-  background: #152239;
-  border: 1px solid #263853;
+  background: var(--bs-control-bg);
+  border: 1px solid var(--bs-border);
   border-radius: 7px;
   cursor: grab;
   transition:
@@ -2151,9 +2387,9 @@ onUnmounted(() => {
 }
 
 .component-item:hover {
-  color: #fff;
-  background: #17304f;
-  border-color: #409eff;
+  color: var(--bs-heading);
+  background: var(--bs-control-hover);
+  border-color: var(--bs-accent);
 }
 
 .component-item:active {
@@ -2169,22 +2405,66 @@ onUnmounted(() => {
 .component-label {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 组件列表悬停预览浮层：不拦截鼠标，避免影响拖拽 */
+.component-preview-pop {
+  position: fixed;
+  z-index: 2100;
+  width: 320px;
+  padding: 10px;
+  pointer-events: none;
+  background: var(--bs-panel-elevated);
+  border: 1px solid var(--bs-border-strong);
+  border-radius: 8px;
+  box-shadow: var(--bs-popover-shadow);
+}
+
+.component-preview-title {
+  margin-bottom: 8px;
+  overflow: hidden;
+  color: var(--bs-heading);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.component-preview-body {
+  position: relative;
+  height: 180px;
+  overflow: hidden;
+}
+
+/* 与画布同一思路：先按 640×360 的真实布局渲染，再整体缩放，保证预览布局与画布一致 */
+.component-preview-stage {
+  width: 640px;
+  height: 360px;
+  transform: scale(0.5);
+  transform-origin: top left;
+}
+
+.component-preview-stage > * {
+  width: 100%;
+  height: 100%;
 }
 
 .component-badge {
   flex: none;
   padding: 1px 5px;
-  color: #77b8ff;
+  color: var(--bs-accent-text);
   font-size: 10px;
-  background: rgb(64 158 255 / 12%);
-  border: 1px solid rgb(64 158 255 / 25%);
+  background: color-mix(in srgb, var(--bs-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bs-accent) 25%, transparent);
   border-radius: 3px;
 }
 
 .component-empty-hint {
   display: block;
   margin-top: 4px;
-  color: #5c6f8c;
+  color: var(--bs-muted);
   font-size: 11px;
   line-height: 1.5;
   white-space: normal;
@@ -2192,7 +2472,7 @@ onUnmounted(() => {
 
 .component-empty,
 .drag-tip {
-  color: #71829e;
+  color: var(--bs-muted);
   font-size: 12px;
   text-align: center;
 }
@@ -2220,7 +2500,7 @@ onUnmounted(() => {
 .canvas-title {
   max-width: 230px;
   overflow: hidden;
-  color: #edf4ff;
+  color: var(--bs-heading);
   font-size: 14px;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -2242,10 +2522,11 @@ onUnmounted(() => {
   overflow: auto;
 }
 
-/* 画布按真实分辨率渲染后缩放，外层占位保持缩放后的尺寸 */
+/* 画布按真实分辨率渲染后缩放，外层占位保持缩放后的尺寸；列宽大于画布时水平居中 */
 .canvas-stage {
   position: relative;
   flex: none;
+  margin: 0 auto;
 }
 
 .layout-canvas {
@@ -2258,16 +2539,16 @@ onUnmounted(() => {
   overflow: hidden;
   box-sizing: border-box;
   background:
-    linear-gradient(rgb(64 158 255 / 4%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(64 158 255 / 4%) 1px, transparent 1px),
-    radial-gradient(circle at 50% 0%, #0f2036 0%, #080f1c 62%);
+    linear-gradient(color-mix(in srgb, var(--bs-canvas-accent) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--bs-canvas-accent) 5%, transparent) 1px, transparent 1px),
+    radial-gradient(circle at 50% 0%, var(--bs-canvas-start) 0%, var(--bs-canvas-end) 65%);
   background-size:
     32px 32px,
     32px 32px,
     100% 100%;
-  border: 1px solid #263652;
+  border: 1px solid var(--bs-canvas-border);
   border-radius: 10px;
-  box-shadow: inset 0 0 40px rgb(25 68 112 / 10%);
+  box-shadow: inset 0 0 32px color-mix(in srgb, var(--bs-canvas-accent) 4%, transparent);
 }
 
 .canvas-map-layer {
@@ -2292,7 +2573,7 @@ onUnmounted(() => {
 
 .canvas-map-layer.selected,
 .canvas-map-layer:hover {
-  outline: 2px solid #409eff;
+  outline: 2px solid var(--bs-canvas-accent);
   outline-offset: -2px;
 }
 
@@ -2301,10 +2582,10 @@ onUnmounted(() => {
   right: 8px;
   bottom: 6px;
   padding: 1px 6px;
-  color: #9fc7ff;
+  color: var(--bs-canvas-text);
   font-size: 10px;
-  background: rgb(8 18 32 / 70%);
-  border: 1px solid rgb(64 158 255 / 25%);
+  background: var(--bs-canvas-overlay-strong);
+  border: 1px solid color-mix(in srgb, var(--bs-canvas-accent) 28%, transparent);
   border-radius: 3px;
   pointer-events: none;
   opacity: 0;
@@ -2321,20 +2602,21 @@ onUnmounted(() => {
 .canvas-map-toolbar {
   position: absolute;
   top: 8px;
-  right: 8px;
+  /* 放在画布左上角，避开各组件右上角的移除按钮 */
+  left: 8px;
   z-index: 3;
   display: flex;
   gap: 6px;
   align-items: center;
   padding: 2px 9px;
-  color: #9fc7ff;
+  color: var(--bs-canvas-text);
   font-size: 11px;
-  background: rgb(8 18 32 / 82%);
-  border: 1px solid rgb(64 158 255 / 30%);
+  background: var(--bs-canvas-overlay-strong);
+  border: 1px solid color-mix(in srgb, var(--bs-canvas-accent) 30%, transparent);
   border-radius: 999px;
   backdrop-filter: blur(4px);
   transform: scale(var(--canvas-inverse-scale, 1));
-  transform-origin: top right;
+  transform-origin: top left;
 }
 
 .canvas-map-toolbar .el-button {
@@ -2366,10 +2648,10 @@ onUnmounted(() => {
   min-height: 76px;
   overflow: hidden;
   box-sizing: border-box;
-  background: #16213e;
-  border: 1px solid rgb(64 158 255 / 12%);
+  background: var(--bs-header-zone-bg);
+  border: 1px solid color-mix(in srgb, var(--bs-canvas-accent) 20%, transparent);
   border-radius: 8px;
-  box-shadow: inset 0 0 28px rgb(64 158 255 / 5%);
+  box-shadow: inset 0 0 24px color-mix(in srgb, var(--bs-canvas-accent) 3%, transparent);
   cursor: pointer;
 }
 
@@ -2382,7 +2664,7 @@ onUnmounted(() => {
 
 .canvas-header-zone:hover,
 .canvas-header-zone.selected {
-  outline: 2px solid #e6a23c;
+  outline: 2px solid var(--bs-warning);
   outline-offset: -2px;
 }
 
@@ -2404,11 +2686,11 @@ onUnmounted(() => {
   overflow: hidden;
   box-sizing: border-box;
   cursor: pointer;
-  border: 1px solid rgb(64 158 255 / 12%);
+  border: 1px solid color-mix(in srgb, var(--bs-canvas-accent) 20%, transparent);
   border-radius: 8px;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 4%),
-    inset 0 0 28px rgb(64 158 255 / 4%);
+    inset 0 1px 0 rgb(255 255 255 / 2%),
+    inset 0 0 24px color-mix(in srgb, var(--bs-canvas-accent) 3%, transparent);
 }
 
 /* 与展示页一致的装饰角标 */
@@ -2419,7 +2701,7 @@ onUnmounted(() => {
   height: 14px;
   pointer-events: none;
   content: "";
-  border-color: rgb(96 176 255 / 45%);
+  border-color: color-mix(in srgb, var(--bs-canvas-accent) 42%, transparent);
   border-style: solid;
 }
 
@@ -2439,7 +2721,7 @@ onUnmounted(() => {
 
 .canvas-zone:hover,
 .canvas-zone.selected {
-  outline: 2px solid #409eff;
+  outline: 2px solid var(--bs-canvas-accent);
   outline-offset: -2px;
 }
 
@@ -2468,7 +2750,7 @@ onUnmounted(() => {
 
 .canvas-zone.is-empty:hover {
   border-style: dashed;
-  border-color: rgb(64 158 255 / 45%);
+  border-color: color-mix(in srgb, var(--bs-canvas-accent) 42%, transparent);
 }
 
 .canvas-zone.is-empty .zone-empty {
@@ -2486,19 +2768,18 @@ onUnmounted(() => {
   gap: 6px;
   align-items: center;
   padding-bottom: 6px;
-  color: #d7e7ff;
+  color: var(--bs-canvas-text);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.5px;
-  border-bottom: 1px solid rgb(64 158 255 / 18%);
+  border-bottom: 1px solid color-mix(in srgb, var(--bs-canvas-accent) 18%, transparent);
 }
 
 .zone-title::before {
   width: 3px;
   height: 14px;
-  background: linear-gradient(180deg, #6cc6ff, #409eff);
+  background: var(--bs-canvas-accent);
   border-radius: 2px;
-  box-shadow: 0 0 8px rgb(64 158 255 / 60%);
   content: "";
 }
 
@@ -2509,9 +2790,9 @@ onUnmounted(() => {
   left: 7px;
   z-index: 3;
   padding: 1px 5px;
-  color: #7187a5;
+  color: var(--bs-canvas-muted);
   font-size: 10px;
-  background: rgb(5 12 23 / 60%);
+  background: var(--bs-canvas-overlay);
   border-radius: 3px;
   pointer-events: none;
   opacity: 0;
@@ -2571,18 +2852,24 @@ onUnmounted(() => {
   position: absolute;
   top: 4px;
   right: 4px;
-  z-index: 5;
+  /* 高于「配置地图」等悬浮工具条，避免被遮挡 */
+  z-index: 20;
   width: 24px !important;
   height: 24px !important;
   min-height: 24px;
   padding: 0;
-  opacity: 0.78;
+  /* 默认隐藏，避免遮挡组件内容；悬停组件时再显示 */
+  opacity: 0;
+  pointer-events: none;
   transform: scale(var(--canvas-inverse-scale, 1));
   transform-origin: top right;
+  transition: opacity 0.15s ease;
 }
 
-.remove-component:hover {
+.canvas-component:hover .remove-component,
+.remove-component:focus-visible {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .zone-empty {
@@ -2592,7 +2879,7 @@ onUnmounted(() => {
   justify-content: center;
   gap: 7px;
   min-height: 64px;
-  color: #667a97;
+  color: var(--bs-canvas-muted);
   font-size: 12px;
   text-align: center;
   transform: scale(var(--canvas-inverse-scale, 1));
@@ -2603,36 +2890,31 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   min-height: 70px;
-  color: #8da3c1;
-  border: 1px dashed #3b4d68;
-}
-
-.property-panel {
-  max-height: 850px;
-  overflow-y: auto;
+  color: var(--bs-canvas-muted);
+  border: 1px dashed var(--bs-canvas-border);
 }
 
 .selected-zone-label {
   margin-bottom: 14px;
   padding: 8px 10px;
-  color: #77b8ff;
+  color: var(--bs-accent-text);
   font-size: 13px;
-  background: #122641;
-  border-left: 3px solid #409eff;
+  background: var(--bs-accent-soft);
+  border-left: 3px solid var(--bs-accent);
   border-radius: 4px;
 }
 
 .property-section {
   margin: 16px 0;
   padding: 12px;
-  background: #0d1728;
-  border: 1px solid #243650;
+  background: var(--bs-inset-bg);
+  border: 1px solid var(--bs-border);
   border-radius: 7px;
 }
 
 .property-section-title {
   margin-bottom: 12px;
-  color: #dbe9fb;
+  color: var(--bs-heading);
   font-size: 13px;
   font-weight: 600;
 }
@@ -2646,8 +2928,8 @@ onUnmounted(() => {
 .component-properties {
   margin-bottom: 14px;
   padding: 12px;
-  background: #0d1728;
-  border: 1px solid #243650;
+  background: var(--bs-inset-bg);
+  border: 1px solid var(--bs-border);
   border-radius: 7px;
 }
 
@@ -2658,10 +2940,33 @@ onUnmounted(() => {
   gap: 8px;
   margin-bottom: 12px;
   padding-bottom: 8px;
-  color: #e6a23c;
+  color: var(--bs-warning);
   font-size: 13px;
   font-weight: 600;
-  border-bottom: 1px solid #263750;
+  border-bottom: 1px solid var(--bs-border);
+  cursor: pointer;
+  user-select: none;
+}
+
+/* 折叠时只保留标题行，配置项不渲染 */
+.component-properties-title:not(.is-expanded) {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom-color: transparent;
+}
+
+.component-expand-icon {
+  margin-right: 4px;
+  vertical-align: -2px;
+  transition: transform 0.15s ease;
+}
+
+.component-properties-title.is-expanded .component-expand-icon {
+  transform: rotate(90deg);
+}
+
+.component-options-tip {
+  margin-bottom: 8px;
 }
 
 .component-name {
@@ -2682,7 +2987,7 @@ onUnmounted(() => {
 }
 
 .component-index {
-  color: #6f819c;
+  color: var(--bs-muted);
   font-size: 11px;
   font-weight: 400;
 }
@@ -2690,8 +2995,8 @@ onUnmounted(() => {
 .component-option-section {
   margin-bottom: 14px;
   padding: 10px 12px;
-  background: rgb(20 34 55 / 55%);
-  border: 1px dashed rgb(64 158 255 / 22%);
+  background: color-mix(in srgb, var(--bs-accent) 7%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--bs-accent) 24%, transparent);
   border-radius: 7px;
 }
 
@@ -2700,7 +3005,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
-  color: #77b8ff;
+  color: var(--bs-accent-text);
   font-size: 13px;
   font-weight: 600;
 }
@@ -2719,14 +3024,14 @@ onUnmounted(() => {
   justify-content: space-between;
   margin: 16px 0 12px;
   padding-top: 12px;
-  color: #67c23a;
+  color: var(--bs-success);
   font-size: 13px;
   font-weight: 600;
-  border-top: 1px solid #263750;
+  border-top: 1px solid var(--bs-border);
 }
 
 .component-navigate-title span {
-  color: #71829e;
+  color: var(--bs-muted);
   font-size: 11px;
   font-weight: 400;
 }
@@ -2745,7 +3050,7 @@ onUnmounted(() => {
 }
 
 .property-panel :deep(.el-form-item__label) {
-  color: #93a5bf;
+  color: var(--bs-secondary);
   line-height: 1.4;
 }
 
@@ -2764,25 +3069,25 @@ onUnmounted(() => {
 .big-screen-config :deep(.el-select__wrapper),
 .big-screen-config :deep(.el-textarea__inner),
 .big-screen-config :deep(.el-input-number .el-input__wrapper) {
-  color: #d7e4f5;
-  background: #0b1525;
-  box-shadow: 0 0 0 1px #2a3a54 inset;
+  color: var(--bs-text);
+  background: var(--bs-inset-bg);
+  box-shadow: 0 0 0 1px var(--bs-border-strong) inset;
 }
 
 .big-screen-config :deep(.el-input__inner),
 .big-screen-config :deep(.el-textarea__inner) {
-  color: #d7e4f5;
+  color: var(--bs-text);
 }
 
 .big-screen-config :deep(.el-radio-button__inner) {
-  color: #9fb0c8;
-  background: #111e33;
-  border-color: #2b3d59;
+  color: var(--bs-secondary);
+  background: var(--bs-control-bg);
+  border-color: var(--bs-border-strong);
   box-shadow: none;
 }
 
 .big-screen-config :deep(.el-empty__description p) {
-  color: #71829e;
+  color: var(--bs-muted);
   font-size: 12px;
 }
 
@@ -2803,7 +3108,7 @@ onUnmounted(() => {
   height: 88vh;
   min-height: 480px;
   overflow: hidden;
-  background: #080f1c;
+  background: var(--bs-canvas-end);
   border-radius: 8px;
 }
 
@@ -2822,13 +3127,13 @@ onUnmounted(() => {
 .component-panel::-webkit-scrollbar-thumb,
 .property-panel::-webkit-scrollbar-thumb,
 .canvas-scroll::-webkit-scrollbar-thumb {
-  background: #324563;
+  background: var(--bs-scrollbar);
   border-radius: 6px;
 }
 
 @media (max-width: 1500px) {
   .config-body {
-    grid-template-columns: 175px minmax(360px, 1fr) 310px;
+    grid-template-columns: 210px minmax(360px, 1fr) 310px;
   }
 
   .screen-secondary-row {
@@ -2838,7 +3143,7 @@ onUnmounted(() => {
 
 @media (max-width: 1200px) {
   .config-body {
-    grid-template-columns: 180px minmax(0, 1fr);
+    grid-template-columns: 200px minmax(0, 1fr);
   }
 
   .property-panel {
@@ -2881,5 +3186,194 @@ onUnmounted(() => {
     align-items: flex-start;
     flex-direction: column;
   }
+}
+</style>
+
+<style>
+/* 主题变量挂在 body 上，配置页与 teleport 到 body 的弹层可以共享同一套配色 */
+body:has(.big-screen-config[data-theme="warm"]) {
+  --bs-page-bg: #e8e6e1;
+  --bs-panel-bg: #f7f5f0;
+  --bs-panel-elevated: #fffdf8;
+  --bs-control-bg: #eeece7;
+  --bs-control-hover: #e2e8eb;
+  --bs-inset-bg: #efede8;
+  --bs-text: #41484e;
+  --bs-heading: #283139;
+  --bs-secondary: #66727a;
+  --bs-muted: #7a848a;
+  --bs-border: #d8d5ce;
+  --bs-border-strong: #bdc3c5;
+  --bs-border-soft: #e5e2dc;
+  --bs-accent: #6f8ea3;
+  --bs-accent-hover: #87a2b4;
+  --bs-accent-text: #52748a;
+  --bs-accent-soft: #e0e9ee;
+  --bs-primary-light-5: #b7c7d2;
+  --bs-primary-light-7: #d3dfe6;
+  --bs-primary-light-8: #e1e9ee;
+  --bs-primary-light-9: #edf3f6;
+  --bs-primary-dark-2: #5d7b8f;
+  --bs-scrollbar: #b4b9ba;
+  --bs-scrollbar-hover: #929da2;
+  --bs-panel-shadow: 0 4px 16px rgb(72 64 50 / 7%);
+  --bs-popover-shadow: 0 12px 28px rgb(54 61 65 / 14%);
+  --bs-preview-cell: #9aadb7;
+  --bs-canvas-start: #202b35;
+  --bs-canvas-end: #151e27;
+  --bs-canvas-border: #3c4a56;
+  --bs-canvas-text: #d5dfe5;
+  --bs-canvas-muted: #95a5b0;
+  --bs-canvas-accent: #96b1c1;
+  --bs-canvas-overlay: rgb(15 23 31 / 65%);
+  --bs-canvas-overlay-strong: rgb(15 23 31 / 82%);
+  --bs-header-zone-bg: #222f3b;
+  --bs-warning: #a98b5f;
+  --bs-success: #668a73;
+}
+
+body:has(.big-screen-config[data-theme="deep"]) {
+  --bs-page-bg: #121b2b;
+  --bs-panel-bg: #1b2940;
+  --bs-panel-elevated: #22334d;
+  --bs-control-bg: #233550;
+  --bs-control-hover: #2b405e;
+  --bs-inset-bg: #16243a;
+  --bs-text: #c7d3e4;
+  --bs-heading: #e2eaf4;
+  --bs-secondary: #a2b3c9;
+  --bs-muted: #8295af;
+  --bs-border: #30445f;
+  --bs-border-strong: #435c7a;
+  --bs-border-soft: #273a54;
+  --bs-accent: #82a9d8;
+  --bs-accent-hover: #9cbce4;
+  --bs-accent-text: #a9c8eb;
+  --bs-accent-soft: #253d5e;
+  --bs-primary-light-5: #526d94;
+  --bs-primary-light-7: #354b6c;
+  --bs-primary-light-8: #2c405e;
+  --bs-primary-light-9: #233550;
+  --bs-primary-dark-2: #6b91c2;
+  --bs-scrollbar: #465c78;
+  --bs-scrollbar-hover: #607996;
+  --bs-panel-shadow: 0 8px 24px rgb(3 10 24 / 18%);
+  --bs-popover-shadow: 0 12px 28px rgb(3 10 24 / 32%);
+  --bs-preview-cell: #627fa5;
+  --bs-canvas-start: #182942;
+  --bs-canvas-end: #101b2e;
+  --bs-canvas-border: #344d6e;
+  --bs-canvas-text: #d7e3f1;
+  --bs-canvas-muted: #8ea2bc;
+  --bs-canvas-accent: #8fb5e3;
+  --bs-canvas-overlay: rgb(9 17 31 / 65%);
+  --bs-canvas-overlay-strong: rgb(9 17 31 / 82%);
+  --bs-header-zone-bg: #1d304c;
+  --bs-warning: #c2a779;
+  --bs-success: #8fb39d;
+}
+
+body:has(.big-screen-config[data-theme="mint"]) {
+  --bs-page-bg: #e8ede9;
+  --bs-panel-bg: #f7faf6;
+  --bs-panel-elevated: #ffffff;
+  --bs-control-bg: #edf2ee;
+  --bs-control-hover: #e0ebe4;
+  --bs-inset-bg: #eff3ef;
+  --bs-text: #414c47;
+  --bs-heading: #28362f;
+  --bs-secondary: #68776f;
+  --bs-muted: #7c8982;
+  --bs-border: #d4ded7;
+  --bs-border-strong: #bac8bf;
+  --bs-border-soft: #e2e9e4;
+  --bs-accent: #709588;
+  --bs-accent-hover: #89aa9e;
+  --bs-accent-text: #52786b;
+  --bs-accent-soft: #dfebe4;
+  --bs-primary-light-5: #b6ccc3;
+  --bs-primary-light-7: #d2e1da;
+  --bs-primary-light-8: #e0eae5;
+  --bs-primary-light-9: #edf4f0;
+  --bs-primary-dark-2: #5e8175;
+  --bs-scrollbar: #b3bfb7;
+  --bs-scrollbar-hover: #91a198;
+  --bs-panel-shadow: 0 4px 16px rgb(48 70 58 / 7%);
+  --bs-popover-shadow: 0 12px 28px rgb(42 61 51 / 14%);
+  --bs-preview-cell: #91aaa0;
+  --bs-canvas-start: #22332f;
+  --bs-canvas-end: #172622;
+  --bs-canvas-border: #3d514a;
+  --bs-canvas-text: #d6e1dc;
+  --bs-canvas-muted: #96aaa1;
+  --bs-canvas-accent: #96b8ab;
+  --bs-canvas-overlay: rgb(15 27 23 / 65%);
+  --bs-canvas-overlay-strong: rgb(15 27 23 / 82%);
+  --bs-header-zone-bg: #243832;
+  --bs-warning: #a38d68;
+  --bs-success: #5f8870;
+}
+
+/* 配置页的弹层（下拉、对话框、消息框、消息提示）挂载到 body；
+   用 :has 限定仅在配置页存在时生效，避免影响其他页面 */
+body:has(.big-screen-config) .el-popper.is-light,
+body:has(.big-screen-config) .el-dialog,
+body:has(.big-screen-config) .el-message-box,
+body:has(.big-screen-config) .el-message {
+  --el-bg-color: var(--bs-panel-elevated);
+  --el-bg-color-overlay: var(--bs-panel-elevated);
+  --el-fill-color: var(--bs-control-hover);
+  --el-fill-color-light: var(--bs-control-bg);
+  --el-fill-color-lighter: var(--bs-inset-bg);
+  --el-fill-color-blank: var(--bs-panel-elevated);
+  --el-text-color-primary: var(--bs-heading);
+  --el-text-color-regular: var(--bs-text);
+  --el-text-color-secondary: var(--bs-secondary);
+  --el-text-color-placeholder: var(--bs-muted);
+  --el-border-color: var(--bs-border-strong);
+  --el-border-color-light: var(--bs-border);
+  --el-border-color-lighter: var(--bs-border-soft);
+  --el-disabled-bg-color: var(--bs-inset-bg);
+  --el-disabled-text-color: var(--bs-muted);
+  --el-disabled-border-color: var(--bs-border-soft);
+  --el-switch-off-color: var(--bs-border-strong);
+  --el-color-primary: var(--bs-accent);
+  --el-color-primary-light-3: var(--bs-accent-hover);
+  --el-color-primary-light-5: var(--bs-primary-light-5);
+  --el-color-primary-light-7: var(--bs-primary-light-7);
+  --el-color-primary-light-8: var(--bs-primary-light-8);
+  --el-color-primary-light-9: var(--bs-primary-light-9);
+  --el-color-primary-dark-2: var(--bs-primary-dark-2);
+}
+
+body:has(.big-screen-config) .el-popper.is-light {
+  border-color: var(--bs-border-strong);
+}
+
+body:has(.big-screen-config) .el-dialog {
+  border: 1px solid var(--bs-border-strong);
+}
+
+body:has(.big-screen-config) .el-select-dropdown,
+body:has(.big-screen-config) .el-dialog {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bs-scrollbar) transparent;
+}
+
+body:has(.big-screen-config) .el-select-dropdown::-webkit-scrollbar,
+body:has(.big-screen-config) .el-dialog::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+body:has(.big-screen-config) .el-select-dropdown::-webkit-scrollbar-thumb,
+body:has(.big-screen-config) .el-dialog::-webkit-scrollbar-thumb {
+  background: var(--bs-scrollbar);
+  border-radius: 4px;
+}
+
+body:has(.big-screen-config) .el-select-dropdown::-webkit-scrollbar-track,
+body:has(.big-screen-config) .el-dialog::-webkit-scrollbar-track {
+  background: transparent;
 }
 </style>

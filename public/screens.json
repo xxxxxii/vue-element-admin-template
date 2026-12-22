@@ -381,5 +381,80 @@
         "enabled": false
       }
     ]
+  },
+  {
+    "id": "screen-1797922265294-qqljoc",
+    "name": "TestLayout",
+    "isMainScreen": false,
+    "version": "v1.0",
+    "versions": [
+      {
+        "version": "v1.0",
+        "config": {
+          "template": "map",
+          "screenWidth": 1920,
+          "screenHeight": 1080,
+          "zones": [
+            {
+              "components": [],
+              "props": {
+                "title": "",
+                "background": "#1a1a2e",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [],
+              "props": {
+                "title": "",
+                "background": "#1a1a2e",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [],
+              "props": {
+                "title": "",
+                "background": "#1a1a2e",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            }
+          ],
+          "headerZone": {
+            "component": null,
+            "config": {
+              "noPadding": false,
+              "heightMode": "auto",
+              "height": 120
+            }
+          },
+          "mapZone": {
+            "component": null,
+            "config": {
+              "fullscreen": true,
+              "opacity": 0.9,
+              "contentOpacity": 1
+            }
+          }
+        },
+        "published": false,
+        "enabled": false
+      }
+    ]
   }
 ]
