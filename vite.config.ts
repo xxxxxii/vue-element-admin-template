@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 
 import { defineConfig, type Plugin } from 'vite'
@@ -66,10 +67,43 @@ const apiMockPlugin = (): Plugin => ({
   },
 })
 
+const screensJsonPlugin = (): Plugin => ({
+  name: 'screens-json-write',
+  configureServer(server) {
+    server.middlewares.use('/api/screens', (request, response, next) => {
+      if (request.method !== 'POST') return next()
+
+      let body = ''
+      request.on('data', (chunk: Buffer) => {
+        body += chunk.toString('utf8')
+      })
+      request.on('end', () => {
+        try {
+          const data = JSON.parse(body) as unknown
+          if (!Array.isArray(data)) throw new TypeError('大屏配置必须是数组')
+          writeFileSync(fileURLToPath(new URL('./public/screens.json', import.meta.url)), body, 'utf8')
+          response.setHeader('Content-Type', 'application/json; charset=utf-8')
+          response.end(JSON.stringify({ success: true }))
+        } catch (error) {
+          response.statusCode = 400
+          response.setHeader('Content-Type', 'application/json; charset=utf-8')
+          response.end(
+            JSON.stringify({
+              success: false,
+              message: error instanceof Error ? error.message : String(error),
+            }),
+          )
+        }
+      })
+    })
+  },
+})
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     apiMockPlugin(),
+    screensJsonPlugin(),
     vue(),
     vueJsx(),
     vueDevTools(),

@@ -1,0 +1,282 @@
+[
+  {
+    "id": "screen-operations-demo",
+    "name": "运营数据大屏",
+    "isMainScreen": true,
+    "version": "v1.0",
+    "versions": [
+      {
+        "version": "v1.0",
+        "config": {
+          "template": "map",
+          "screenWidth": 1920,
+          "screenHeight": 1080,
+          "zones": [
+            {
+              "components": [
+                {
+                  "id": "component-line-demo",
+                  "type": "chart-line",
+                  "label": "年度收支趋势",
+                  "icon": "DataLine",
+                  "isPreset": true,
+                  "dataSource": {
+                    "type": "mock",
+                    "json": "",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-1797821866363-080vt8",
+                  "type": "chart-pie",
+                  "label": "饼图",
+                  "icon": "PieChart",
+                  "isPreset": true,
+                  "dataSource": {
+                    "type": "mock",
+                    "json": "",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#111c30",
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-bar-demo",
+                  "type": "chart-bar",
+                  "label": "半年度销售分析",
+                  "icon": "Histogram",
+                  "isPreset": true,
+                  "dataSource": {
+                    "type": "mock",
+                    "json": "",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-1797821872593-oy0s85",
+                  "type": "table",
+                  "label": "数据表格",
+                  "icon": "Grid",
+                  "isPreset": true,
+                  "dataSource": {
+                    "type": "mock",
+                    "json": "",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#111c30",
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [],
+              "props": {
+                "title": "",
+                "background": "#1a1a2e",
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [],
+              "props": {
+                "title": "",
+                "background": "#1a1a2e",
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            }
+          ],
+          "headerZone": {
+            "component": {
+              "id": "component-header-stats",
+              "type": "text",
+              "label": "运营数据概览",
+              "icon": "Document",
+              "isPreset": true,
+              "dataSource": {
+                "type": "mock",
+                "json": "",
+                "api": "",
+                "method": "GET",
+                "body": "",
+                "refreshInterval": 0
+              },
+              "navigateTo": {
+                "screenId": "",
+                "passClickData": true,
+                "paramsJson": "{}"
+              }
+            },
+            "config": {
+              "noPadding": false,
+              "heightMode": "fixed",
+              "height": 180
+            }
+          },
+          "mapZone": {
+            "component": {
+              "id": "component-1797820696285-szvbe4",
+              "type": "map-chart",
+              "label": "高德地图",
+              "icon": "MapLocation",
+              "isPreset": true,
+              "options": {
+                "region": "500000",
+                "mapStyle": "darkblue",
+                "showArea": true,
+                "showBorder": true,
+                "borderWidth": 1,
+                "view3D": true,
+                "pitch": 30,
+                "rotation": 0,
+                "roam": true,
+                "maskOpacity": 0.5,
+                "maskEnabled": true,
+                "zoomScale": 0.8,
+                "maskColor": "#002e6e"
+              },
+              "dataSource": {
+                "type": "mock",
+                "json": "",
+                "api": "",
+                "method": "GET",
+                "body": "",
+                "refreshInterval": 0
+              },
+              "navigateTo": {
+                "screenId": "",
+                "passClickData": true,
+                "paramsJson": "{}"
+              }
+            },
+            "config": {
+              "fullscreen": true,
+              "opacity": 1,
+              "contentOpacity": 0.2
+            }
+          }
+        },
+        "published": true,
+        "enabled": true,
+        "publishedAt": "2026-12-21T02:15:54.478Z"
+      }
+    ]
+  },
+  {
+    "id": "screen-1797833092934-0cn2f8",
+    "name": "test-screen",
+    "isMainScreen": false,
+    "version": "v1.0",
+    "versions": [
+      {
+        "version": "v1.0",
+        "config": {
+          "template": "two-column",
+          "screenWidth": 1920,
+          "screenHeight": 1080,
+          "zones": [
+            {
+              "components": [],
+              "props": {
+                "title": "",
+                "background": "#1a1a2e",
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [],
+              "props": {
+                "title": "",
+                "background": "#1a1a2e",
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            }
+          ],
+          "headerZone": {
+            "component": null,
+            "config": {
+              "noPadding": false,
+              "heightMode": "auto",
+              "height": 120
+            }
+          },
+          "mapZone": {
+            "component": null,
+            "config": {
+              "fullscreen": false,
+              "opacity": 0.9,
+              "contentOpacity": 1
+            }
+          }
+        },
+        "published": false,
+        "enabled": false
+      }
+    ]
+  }
+]

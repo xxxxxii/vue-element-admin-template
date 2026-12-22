@@ -9,7 +9,7 @@ const ok = <T>(data: T): ApiResult<T> => ({ code: 0, message: 'ok', data })
 /** 全部菜单/按钮节点 id（管理员默认全量授权） */
 const ALL_MENU_IDS = [
   1, 2, 21, 211, 212, 213, 214, 22, 221, 222, 223, 224, 23, 231, 232, 233, 3, 31, 311, 312, 32, 4,
-  5, 6, 7,
+  5, 6, 7, 10, 101, 102,
 ]
 
 const seed: RoleItem[] = [

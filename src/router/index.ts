@@ -9,6 +9,7 @@ import {
   Box,
   Operation,
   Document,
+  DataBoard,
 } from '@element-plus/icons-vue'
 import AdminLayout from '../layouts/AdminLayout.vue'
 import ParentView from '../layouts/components/ParentView.vue'
@@ -65,6 +66,20 @@ const routes: RouteRecordRaw[] = [
           icon: Operation,
           permission: 'demo:common',
         },
+      },
+      {
+        path: '/big-screen',
+        component: ParentView,
+        redirect: '/big-screen/config',
+        meta: { title: 'menu.bigScreen', icon: DataBoard, alwaysShow: true },
+        children: [
+          {
+            path: '/big-screen/config',
+            name: 'big-screen-config',
+            component: () => import('@/views/big-screen/BigScreenConfigView.vue'),
+            meta: { title: 'menu.bigScreenConfig', permission: 'big-screen:config' },
+          },
+        ],
       },
       {
         path: '/docs',
@@ -148,6 +163,12 @@ const routes: RouteRecordRaw[] = [
         ],
       },
     ],
+  },
+  {
+    path: '/big-screen-display',
+    name: 'big-screen-display',
+    component: () => import('@/views/big-screen/BigScreenDisplayView.vue'),
+    meta: { title: 'menu.bigScreenDisplay', hidden: true, permission: 'big-screen:display' },
   },
 ]
 
