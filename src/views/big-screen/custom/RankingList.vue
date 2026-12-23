@@ -44,6 +44,14 @@ const props = withDefaults(
   },
 )
 
+const emit = defineEmits<{
+  itemClick: [item: RankItem]
+}>()
+
+function handleItemClick(item: RankItem): void {
+  emit('itemClick', item)
+}
+
 const defaultData: RankingData = {
   items: [
     { name: '华东区', value: 1234, unit: '万' },
@@ -73,14 +81,20 @@ const rankClass = (index: number): string => (index < 3 ? `rank-${index + 1}` : 
     <div v-if="loading" class="widget-tip">加载中...</div>
     <div v-else-if="error" class="widget-tip is-error">{{ error }}</div>
     <div v-else class="ranking-body">
-      <div v-for="(item, index) in visibleItems" :key="`${item.name}-${index}`" class="ranking-row">
+      <button
+        v-for="(item, index) in visibleItems"
+        :key="`${item.name}-${index}`"
+        type="button"
+        class="ranking-row"
+        @click.stop="handleItemClick(item)"
+      >
         <span class="rank-index" :class="rankClass(index)">{{ index + 1 }}</span>
         <span class="rank-name" :title="item.name">{{ item.name }}</span>
         <span v-if="showBar" class="rank-bar">
           <span class="rank-bar-inner" :style="{ width: `${Math.round((item.value / maxValue) * 100)}%` }"></span>
         </span>
         <span class="rank-value">{{ item.value.toLocaleString() }}<small>{{ item.unit || '' }}</small></span>
-      </div>
+      </button>
       <div v-if="visibleItems.length === 0" class="widget-tip">暂无数据</div>
     </div>
   </div>
@@ -120,7 +134,25 @@ const rankClass = (index: number): string => (index < 3 ? `rank-${index + 1}` : 
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   min-height: 24px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+}
+
+.ranking-row:hover {
+  background: rgb(64 158 255 / 8%);
+}
+
+.ranking-row:focus-visible {
+  outline: 1px solid #409eff;
+  outline-offset: 2px;
 }
 
 .rank-index {

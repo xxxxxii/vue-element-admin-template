@@ -223,7 +223,8 @@ onUnmounted(() => {
   position: absolute;
   top: 50%;
   left: 50%;
-  overflow: hidden;
+  /* clip 不创建滚动容器，避免点击缩放画布中的按钮时浏览器自动滚动舞台 */
+  overflow: clip;
   border: 1px solid rgb(64 158 255 / 16%);
   transform: translate(-50%, -50%);
   box-shadow:

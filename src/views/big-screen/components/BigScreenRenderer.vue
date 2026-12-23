@@ -78,6 +78,16 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
   event.stopPropagation();
   emit("navigate", { navigateTo: component.navigateTo });
 }
+
+function handleHeaderClick(event: MouseEvent) {
+  const component = props.screen.headerZone.component;
+  if (component) handleComponentClick(event, component);
+}
+
+function handleComponentItemClick(component: ScreenComponent, clickData: unknown) {
+  if (!component.navigateTo.screenId) return;
+  emit("navigate", { navigateTo: component.navigateTo, clickData });
+}
 </script>
 
 <template>
@@ -102,8 +112,12 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
     <header
       v-if="screen.headerZone.component"
       class="screen-header"
-      :class="{ 'no-padding': screen.headerZone.config.noPadding }"
+      :class="{
+        'no-padding': screen.headerZone.config.noPadding,
+        'is-navigable': screen.headerZone.component.navigateTo.screenId,
+      }"
       :style="headerStyle"
+      @click="handleHeaderClick"
     >
       <div class="screen-component">
         <component
@@ -148,6 +162,7 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
             :title="component.label"
             :data-source="component.dataSource"
             :options="component.options"
+            @item-click="handleComponentItemClick(component, $event)"
           />
           <div v-else class="component-placeholder">{{ component.label || "组件未加载" }}</div>
         </div>
@@ -406,16 +421,6 @@ function handleComponentClick(event: MouseEvent, component: ScreenComponent) {
 
 .is-navigable {
   cursor: pointer;
-}
-
-.screen-zone.is-navigable:hover {
-  outline: 2px solid #409eff;
-  outline-offset: -2px;
-}
-
-.screen-component.is-navigable:hover {
-  outline: 2px solid #67c23a;
-  outline-offset: -2px;
 }
 
 .component-placeholder,

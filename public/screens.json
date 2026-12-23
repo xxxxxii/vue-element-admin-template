@@ -83,9 +83,9 @@
                     "refreshInterval": 0
                   },
                   "navigateTo": {
-                    "screenId": "",
+                    "screenId": "screen-region-detail",
                     "passClickData": true,
-                    "paramsJson": "{}"
+                    "paramsJson": "{\"source\":\"重点区域排行\",\"period\":\"2026年度\",\"topic\":\"区域经营分析\"}"
                   }
                 }
               ],
@@ -260,9 +260,9 @@
                 "refreshInterval": 0
               },
               "navigateTo": {
-                "screenId": "",
-                "passClickData": true,
-                "paramsJson": "{}"
+                "screenId": "screen-operations-detail",
+                "passClickData": false,
+                "paramsJson": "{\"source\":\"运营数据概览\",\"region\":\"重庆市\",\"period\":\"2026年度\",\"topic\":\"经营分析\"}"
               }
             },
             "config": {
@@ -317,6 +317,474 @@
         "published": true,
         "enabled": true,
         "publishedAt": "2026-12-21T02:15:54.478Z"
+      }
+    ]
+  },
+  {
+    "id": "screen-operations-detail",
+    "name": "运营数据详情",
+    "isMainScreen": false,
+    "version": "v1.0",
+    "versions": [
+      {
+        "version": "v1.0",
+        "config": {
+          "template": "three-column",
+          "screenWidth": 1920,
+          "screenHeight": 1080,
+          "zones": [
+            {
+              "components": [
+                {
+                  "id": "component-detail-kpi",
+                  "name": "OperationKpiCards",
+                  "label": "核心经营指标",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showTrend": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"label\":\"营业收入\",\"value\":1286.4,\"unit\":\"万元\",\"trend\":12.6,\"color\":\"#4fc3ff\"},{\"label\":\"订单总量\",\"value\":8642,\"unit\":\"单\",\"trend\":8.3,\"color\":\"#63e6be\"},{\"label\":\"平均客单价\",\"value\":1488.5,\"unit\":\"元\",\"trend\":3.9,\"color\":\"#b39dff\"},{\"label\":\"综合毛利率\",\"value\":36.8,\"unit\":\"%\",\"trend\":-1.2,\"color\":\"#ffc86b\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-detail-funnel",
+                  "name": "ConversionFunnel",
+                  "label": "订单转化漏斗",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showRate": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"name\":\"访问客户\",\"value\":12860,\"color\":\"#3aaed8\"},{\"name\":\"意向客户\",\"value\":8640,\"color\":\"#38bdd0\"},{\"name\":\"方案确认\",\"value\":5260,\"color\":\"#43cfb7\"},{\"name\":\"合同签订\",\"value\":3180,\"color\":\"#69d6a0\"},{\"name\":\"完成回款\",\"value\":2160,\"color\":\"#9bdc83\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-detail-trend",
+                  "type": "chart-line",
+                  "label": "近半年收入与利润",
+                  "icon": "DataLine",
+                  "isPreset": true,
+                  "options": {
+                    "smooth": true,
+                    "area": true,
+                    "showLegend": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"xAxis\":[\"7月\",\"8月\",\"9月\",\"10月\",\"11月\",\"12月\"],\"series\":[{\"name\":\"营业收入\",\"data\":[1320,1450,1200,980,860,1286]},{\"name\":\"净利润\",\"data\":[286,318,264,216,192,326]}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-detail-customers",
+                  "type": "table",
+                  "label": "重点客户经营明细",
+                  "icon": "Grid",
+                  "isPreset": true,
+                  "options": {
+                    "striped": true,
+                    "compact": false
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"columns\":[{\"key\":\"customer\",\"label\":\"客户\"},{\"key\":\"amount\",\"label\":\"贡献收入\"},{\"key\":\"orders\",\"label\":\"订单数\"},{\"key\":\"renewal\",\"label\":\"续约率\"}],\"rows\":[{\"customer\":\"两江智慧城市\",\"amount\":\"326.8 万\",\"orders\":128,\"renewal\":\"96%\"},{\"customer\":\"渝北数字产业园\",\"amount\":\"284.5 万\",\"orders\":106,\"renewal\":\"92%\"},{\"customer\":\"西部数据服务\",\"amount\":\"236.2 万\",\"orders\":98,\"renewal\":\"89%\"},{\"customer\":\"山城智能制造\",\"amount\":\"188.6 万\",\"orders\":82,\"renewal\":\"86%\"},{\"customer\":\"长江云谷科技\",\"amount\":\"152.3 万\",\"orders\":74,\"renewal\":\"83%\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-detail-ranking",
+                  "name": "RankingList",
+                  "label": "区域收入贡献",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showBar": true,
+                    "maxItems": 6
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"name\":\"渝北区\",\"value\":326.8,\"unit\":\"万\"},{\"name\":\"江北区\",\"value\":284.5,\"unit\":\"万\"},{\"name\":\"渝中区\",\"value\":236.2,\"unit\":\"万\"},{\"name\":\"沙坪坝\",\"value\":188.6,\"unit\":\"万\"},{\"name\":\"南岸区\",\"value\":152.3,\"unit\":\"万\"},{\"name\":\"九龙坡\",\"value\":98,\"unit\":\"万\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-detail-timeline",
+                  "name": "TimelineList",
+                  "label": "关键业务动态",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "maxItems": 5,
+                    "showTime": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"time\":\"14:32\",\"title\":\"两江智慧城市完成回款\",\"description\":\"本期回款 86.5 万元\",\"status\":\"success\"},{\"time\":\"13:48\",\"title\":\"渝北数字产业园新增订单\",\"description\":\"订单金额 42.8 万元\",\"status\":\"info\"},{\"time\":\"11:20\",\"title\":\"西部数据服务合同待复核\",\"description\":\"毛利率低于目标值\",\"status\":\"warning\"},{\"time\":\"10:05\",\"title\":\"重点客户续约率更新\",\"description\":\"整体续约率提升至 89.2%\",\"status\":\"success\"},{\"time\":\"09:30\",\"title\":\"经营数据同步完成\",\"description\":\"已同步最新订单与回款数据\",\"status\":\"info\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            }
+          ],
+          "headerZone": {
+            "component": {
+              "id": "component-detail-header",
+              "name": "OperationDetailHeader",
+              "label": "运营数据详情",
+              "isPreset": false,
+              "width": null,
+              "options": {
+                "showContext": true,
+                "showBack": true
+              },
+              "dataSource": {
+                "type": "mock",
+                "json": "",
+                "api": "",
+                "method": "GET",
+                "body": "",
+                "refreshInterval": 0
+              },
+              "navigateTo": {
+                "screenId": "",
+                "passClickData": true,
+                "paramsJson": "{}"
+              }
+            },
+            "config": {
+              "noPadding": false,
+              "heightMode": "fixed",
+              "height": 140
+            }
+          },
+          "mapZone": {
+            "component": null,
+            "config": {
+              "fullscreen": false,
+              "opacity": 0.9,
+              "contentOpacity": 1
+            }
+          }
+        },
+        "published": true,
+        "enabled": true,
+        "publishedAt": "2026-12-23T00:00:00.000Z"
+      }
+    ]
+  },
+  {
+    "id": "screen-region-detail",
+    "name": "区域运营详情",
+    "isMainScreen": false,
+    "version": "v1.0",
+    "versions": [
+      {
+        "version": "v1.0",
+        "config": {
+          "template": "left-main",
+          "screenWidth": 1920,
+          "screenHeight": 1080,
+          "zones": [
+            {
+              "components": [
+                {
+                  "id": "component-region-kpi",
+                  "name": "OperationKpiCards",
+                  "label": "区域核心指标",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showTrend": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"label\":\"区域订单\",\"value\":3286,\"unit\":\"单\",\"trend\":9.6,\"color\":\"#4fc3ff\"},{\"label\":\"活跃客户\",\"value\":428,\"unit\":\"家\",\"trend\":6.8,\"color\":\"#63e6be\"},{\"label\":\"交付项目\",\"value\":26,\"unit\":\"个\",\"trend\":4.2,\"color\":\"#b39dff\"},{\"label\":\"服务满意度\",\"value\":94.6,\"unit\":\"%\",\"trend\":1.8,\"color\":\"#ffc86b\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-region-pie",
+                  "type": "chart-pie",
+                  "label": "业务收入来源",
+                  "icon": "PieChart",
+                  "isPreset": true,
+                  "options": {
+                    "ring": true,
+                    "showLegend": true,
+                    "showLabel": false
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"name\":\"智慧园区\",\"value\":42},{\"name\":\"数据服务\",\"value\":27},{\"name\":\"运维服务\",\"value\":18},{\"name\":\"其他业务\",\"value\":13}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-region-timeline",
+                  "name": "TimelineList",
+                  "label": "区域业务动态",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "maxItems": 4,
+                    "showTime": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"time\":\"15:20\",\"title\":\"重点项目完成阶段验收\",\"description\":\"项目进度更新至 85%\",\"status\":\"success\"},{\"time\":\"13:10\",\"title\":\"新增企业客户服务订单\",\"description\":\"已进入方案确认环节\",\"status\":\"info\"},{\"time\":\"10:35\",\"title\":\"设备巡检任务完成\",\"description\":\"巡检设备 126 台，运行正常\",\"status\":\"success\"},{\"time\":\"09:15\",\"title\":\"回款计划需要关注\",\"description\":\"2 笔回款临近计划日期\",\"status\":\"warning\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-region-trend",
+                  "type": "chart-line",
+                  "label": "区域月度收入趋势",
+                  "icon": "DataLine",
+                  "isPreset": true,
+                  "options": {
+                    "smooth": true,
+                    "area": true,
+                    "showLegend": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"xAxis\":[\"7月\",\"8月\",\"9月\",\"10月\",\"11月\",\"12月\"],\"series\":[{\"name\":\"区域收入\",\"data\":[168,182,176,205,198,236]},{\"name\":\"实际回款\",\"data\":[142,155,161,178,172,204]}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-region-projects",
+                  "type": "table",
+                  "label": "区域重点项目明细",
+                  "icon": "Grid",
+                  "isPreset": true,
+                  "options": {
+                    "striped": true,
+                    "compact": false
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"columns\":[{\"key\":\"project\",\"label\":\"项目\"},{\"key\":\"owner\",\"label\":\"负责人\"},{\"key\":\"amount\",\"label\":\"合同金额\"},{\"key\":\"progress\",\"label\":\"进度\"},{\"key\":\"status\",\"label\":\"状态\"}],\"rows\":[{\"project\":\"智慧园区二期\",\"owner\":\"张伟\",\"amount\":\"268 万\",\"progress\":\"85%\",\"status\":\"进行中\"},{\"project\":\"企业数据中台\",\"owner\":\"李娜\",\"amount\":\"196 万\",\"progress\":\"68%\",\"status\":\"进行中\"},{\"project\":\"设备运维平台\",\"owner\":\"王强\",\"amount\":\"128 万\",\"progress\":\"100%\",\"status\":\"已完成\"},{\"project\":\"客户服务中心\",\"owner\":\"赵敏\",\"amount\":\"96 万\",\"progress\":\"46%\",\"status\":\"进行中\"},{\"project\":\"园区能碳管理\",\"owner\":\"陈杰\",\"amount\":\"82 万\",\"progress\":\"32%\",\"status\":\"待启动\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            }
+          ],
+          "headerZone": {
+            "component": {
+              "id": "component-region-header",
+              "name": "OperationDetailHeader",
+              "label": "区域运营详情",
+              "isPreset": false,
+              "width": null,
+              "options": {
+                "showContext": true,
+                "showBack": true
+              },
+              "dataSource": {
+                "type": "mock",
+                "json": "",
+                "api": "",
+                "method": "GET",
+                "body": "",
+                "refreshInterval": 0
+              },
+              "navigateTo": {
+                "screenId": "",
+                "passClickData": true,
+                "paramsJson": "{}"
+              }
+            },
+            "config": {
+              "noPadding": false,
+              "heightMode": "fixed",
+              "height": 140
+            }
+          },
+          "mapZone": {
+            "component": null,
+            "config": {
+              "fullscreen": false,
+              "opacity": 0.9,
+              "contentOpacity": 1
+            }
+          }
+        },
+        "published": true,
+        "enabled": true,
+        "publishedAt": "2026-12-23T00:00:00.000Z"
       }
     ]
   },
