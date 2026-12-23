@@ -34,9 +34,9 @@
                     "refreshInterval": 0
                   },
                   "navigateTo": {
-                    "screenId": "",
-                    "passClickData": true,
-                    "paramsJson": "{}"
+                    "screenId": "screen-trend-detail",
+                    "passClickData": false,
+                    "paramsJson": "{\"source\":\"月度经营趋势\",\"region\":\"重庆市\",\"period\":\"2026年度\",\"topic\":\"经营趋势分析\"}"
                   }
                 },
                 {
@@ -59,9 +59,9 @@
                     "refreshInterval": 0
                   },
                   "navigateTo": {
-                    "screenId": "",
-                    "passClickData": true,
-                    "paramsJson": "{}"
+                    "screenId": "screen-revenue-detail",
+                    "passClickData": false,
+                    "paramsJson": "{\"source\":\"业务收入占比\",\"region\":\"重庆市\",\"period\":\"2026年度\",\"topic\":\"业务收入分析\"}"
                   }
                 },
                 {
@@ -177,9 +177,9 @@
                     "refreshInterval": 0
                   },
                   "navigateTo": {
-                    "screenId": "",
-                    "passClickData": true,
-                    "paramsJson": "{}"
+                    "screenId": "screen-sales-detail",
+                    "passClickData": false,
+                    "paramsJson": "{\"source\":\"季度销售对比\",\"region\":\"重庆市\",\"period\":\"2026年度\",\"topic\":\"销售对比分析\"}"
                   }
                 },
                 {
@@ -201,9 +201,9 @@
                     "refreshInterval": 0
                   },
                   "navigateTo": {
-                    "screenId": "",
-                    "passClickData": true,
-                    "paramsJson": "{}"
+                    "screenId": "screen-target-detail",
+                    "passClickData": false,
+                    "paramsJson": "{\"source\":\"核心目标完成度\",\"region\":\"重庆市\",\"period\":\"2026年度\",\"topic\":\"目标完成分析\"}"
                   }
                 },
                 {
@@ -225,9 +225,9 @@
                     "refreshInterval": 0
                   },
                   "navigateTo": {
-                    "screenId": "",
-                    "passClickData": true,
-                    "paramsJson": "{}"
+                    "screenId": "screen-project-detail",
+                    "passClickData": false,
+                    "paramsJson": "{\"source\":\"重点项目进度\",\"region\":\"重庆市\",\"period\":\"2026年度\",\"topic\":\"项目进度分析\"}"
                   }
                 }
               ],
@@ -397,14 +397,13 @@
               "components": [
                 {
                   "id": "component-detail-trend",
-                  "type": "chart-line",
+                  "name": "OperationRevenueTrend",
                   "label": "近半年收入与利润",
-                  "icon": "DataLine",
-                  "isPreset": true,
+                  "isPreset": false,
                   "options": {
-                    "smooth": true,
-                    "area": true,
-                    "showLegend": true
+                    "showArea": true,
+                    "showValue": false,
+                    "showGrid": true
                   },
                   "dataSource": {
                     "type": "json",
@@ -422,12 +421,12 @@
                 },
                 {
                   "id": "component-detail-customers",
-                  "type": "table",
+                  "name": "CustomerValueTable",
                   "label": "重点客户经营明细",
-                  "icon": "Grid",
-                  "isPreset": true,
+                  "isPreset": false,
                   "options": {
-                    "striped": true,
+                    "showRank": true,
+                    "showBar": true,
                     "compact": false
                   },
                   "dataSource": {
@@ -605,14 +604,13 @@
                 },
                 {
                   "id": "component-region-pie",
-                  "type": "chart-pie",
+                  "name": "RegionRevenueDonut",
                   "label": "业务收入来源",
-                  "icon": "PieChart",
-                  "isPreset": true,
+                  "isPreset": false,
                   "options": {
-                    "ring": true,
-                    "showLegend": true,
-                    "showLabel": false
+                    "showCenter": true,
+                    "showPercent": true,
+                    "donutWidth": 20
                   },
                   "dataSource": {
                     "type": "json",
@@ -668,14 +666,12 @@
               "components": [
                 {
                   "id": "component-region-trend",
-                  "type": "chart-line",
+                  "name": "RegionMonthlyFlow",
                   "label": "区域月度收入趋势",
-                  "icon": "DataLine",
-                  "isPreset": true,
+                  "isPreset": false,
                   "options": {
-                    "smooth": true,
-                    "area": true,
-                    "showLegend": true
+                    "showGap": true,
+                    "showValue": false
                   },
                   "dataSource": {
                     "type": "json",
@@ -789,23 +785,70 @@
     ]
   },
   {
-    "id": "screen-1797833092934-0cn2f8",
-    "name": "test-screen",
+    "id": "screen-trend-detail",
+    "name": "经营趋势详情",
     "isMainScreen": false,
     "version": "v1.0",
     "versions": [
       {
         "version": "v1.0",
         "config": {
-          "template": "two-column",
+          "template": "left-main",
           "screenWidth": 1920,
           "screenHeight": 1080,
           "zones": [
             {
-              "components": [],
+              "components": [
+                {
+                  "id": "component-trend-kpi",
+                  "name": "OperationKpiCards",
+                  "label": "年度经营指标",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showTrend": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"label\":\"累计营业收入\",\"value\":12967,\"unit\":\"万元\",\"trend\":12.6,\"color\":\"#4fc3ff\"},{\"label\":\"累计运营成本\",\"value\":10567,\"unit\":\"万元\",\"trend\":5.8,\"color\":\"#ffc86b\"},{\"label\":\"年度经营利润\",\"value\":2400,\"unit\":\"万元\",\"trend\":18.2,\"color\":\"#63e6be\"},{\"label\":\"平均月度营收\",\"value\":1080.6,\"unit\":\"万元\",\"trend\":8.4,\"color\":\"#b39dff\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-trend-cost",
+                  "name": "CostCompositionBar",
+                  "label": "年度成本构成",
+                  "isPreset": false,
+                  "options": {
+                    "showPercent": true,
+                    "showTotal": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"name\":\"人力成本\",\"value\":4200},{\"name\":\"项目采购\",\"value\":3180},{\"name\":\"设备运维\",\"value\":1860},{\"name\":\"其他成本\",\"value\":1327}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
               "props": {
                 "title": "",
-                "background": "#1a1a2e",
+                "background": "#0d1b2d",
                 "plain": false,
                 "navigateTo": {
                   "screenId": "",
@@ -815,10 +858,72 @@
               }
             },
             {
-              "components": [],
+              "components": [
+                {
+                  "id": "component-trend-monthly",
+                  "name": "RevenueCostTrend",
+                  "label": "月度收入与成本趋势",
+                  "isPreset": false,
+                  "options": {
+                    "showProfitBand": true,
+                    "showPoint": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"xAxis\":[\"1月\",\"2月\",\"3月\",\"4月\",\"5月\",\"6月\",\"7月\",\"8月\",\"9月\",\"10月\",\"11月\",\"12月\"],\"series\":[{\"name\":\"营业收入\",\"data\":[820,932,901,934,1290,1330,1320,1450,1200,980,860,950]},{\"name\":\"运营成本\",\"data\":[620,732,701,734,1090,1130,1120,1250,1000,780,660,750]}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
               "props": {
                 "title": "",
-                "background": "#1a1a2e",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-trend-table",
+                  "type": "table",
+                  "label": "月度经营明细",
+                  "icon": "Grid",
+                  "isPreset": true,
+                  "options": {
+                    "striped": true,
+                    "compact": false
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"columns\":[{\"key\":\"month\",\"label\":\"月份\"},{\"key\":\"revenue\",\"label\":\"营业收入\"},{\"key\":\"cost\",\"label\":\"运营成本\"},{\"key\":\"profit\",\"label\":\"经营利润\"},{\"key\":\"growth\",\"label\":\"营收环比\"}],\"rows\":[{\"month\":\"7月\",\"revenue\":\"1320 万\",\"cost\":\"1120 万\",\"profit\":\"200 万\",\"growth\":\"-0.8%\"},{\"month\":\"8月\",\"revenue\":\"1450 万\",\"cost\":\"1250 万\",\"profit\":\"200 万\",\"growth\":\"9.8%\"},{\"month\":\"9月\",\"revenue\":\"1200 万\",\"cost\":\"1000 万\",\"profit\":\"200 万\",\"growth\":\"-17.2%\"},{\"month\":\"10月\",\"revenue\":\"980 万\",\"cost\":\"780 万\",\"profit\":\"200 万\",\"growth\":\"-18.3%\"},{\"month\":\"11月\",\"revenue\":\"860 万\",\"cost\":\"660 万\",\"profit\":\"200 万\",\"growth\":\"-12.2%\"},{\"month\":\"12月\",\"revenue\":\"950 万\",\"cost\":\"750 万\",\"profit\":\"200 万\",\"growth\":\"10.5%\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
                 "plain": false,
                 "navigateTo": {
                   "screenId": "",
@@ -829,11 +934,34 @@
             }
           ],
           "headerZone": {
-            "component": null,
+            "component": {
+              "id": "component-trend-header",
+              "name": "OperationDetailHeader",
+              "label": "经营趋势详情",
+              "isPreset": false,
+              "width": null,
+              "options": {
+                "showContext": true,
+                "showBack": true
+              },
+              "dataSource": {
+                "type": "mock",
+                "json": "",
+                "api": "",
+                "method": "GET",
+                "body": "",
+                "refreshInterval": 0
+              },
+              "navigateTo": {
+                "screenId": "",
+                "passClickData": true,
+                "paramsJson": "{}"
+              }
+            },
             "config": {
               "noPadding": false,
-              "heightMode": "auto",
-              "height": 120
+              "heightMode": "fixed",
+              "height": 140
             }
           },
           "mapZone": {
@@ -845,29 +973,77 @@
             }
           }
         },
-        "published": false,
-        "enabled": false
+        "published": true,
+        "enabled": true,
+        "publishedAt": "2026-12-23T00:00:00.000Z"
       }
     ]
   },
   {
-    "id": "screen-1797922265294-qqljoc",
-    "name": "TestLayout",
+    "id": "screen-revenue-detail",
+    "name": "业务收入详情",
     "isMainScreen": false,
     "version": "v1.0",
     "versions": [
       {
         "version": "v1.0",
         "config": {
-          "template": "map",
+          "template": "left-main",
           "screenWidth": 1920,
           "screenHeight": 1080,
           "zones": [
             {
-              "components": [],
+              "components": [
+                {
+                  "id": "component-revenue-kpi",
+                  "name": "OperationKpiCards",
+                  "label": "业务收入指标",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showTrend": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"label\":\"累计业务收入\",\"value\":1174,\"unit\":\"万元\",\"trend\":10.8,\"color\":\"#4fc3ff\"},{\"label\":\"智慧园区收入\",\"value\":335,\"unit\":\"万元\",\"trend\":12.5,\"color\":\"#63e6be\"},{\"label\":\"数据服务收入\",\"value\":274,\"unit\":\"万元\",\"trend\":9.8,\"color\":\"#b39dff\"},{\"label\":\"综合业务毛利率\",\"value\":42.4,\"unit\":\"%\",\"trend\":2.1,\"color\":\"#ffc86b\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-revenue-pie",
+                  "name": "RevenueShareBars",
+                  "label": "业务收入构成",
+                  "isPreset": false,
+                  "options": {
+                    "showTotal": true,
+                    "showRank": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"name\":\"智慧园区\",\"value\":335},{\"name\":\"数据服务\",\"value\":274},{\"name\":\"设备租赁\",\"value\":235},{\"name\":\"运维服务\",\"value\":210},{\"name\":\"其他\",\"value\":120}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
               "props": {
                 "title": "",
-                "background": "#1a1a2e",
+                "background": "#0d1b2d",
                 "plain": false,
                 "navigateTo": {
                   "screenId": "",
@@ -877,10 +1053,34 @@
               }
             },
             {
-              "components": [],
+              "components": [
+                {
+                  "id": "component-revenue-bar",
+                  "name": "RevenueMarginCompare",
+                  "label": "业务收入与成本对比",
+                  "isPreset": false,
+                  "options": {
+                    "showMargin": true,
+                    "showValue": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"xAxis\":[\"智慧园区\",\"数据服务\",\"设备租赁\",\"运维服务\",\"其他\"],\"series\":[{\"name\":\"业务收入\",\"data\":[335,274,235,210,120]},{\"name\":\"业务成本\",\"data\":[188,142,136,128,82]}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
               "props": {
                 "title": "",
-                "background": "#1a1a2e",
+                "background": "#0d1b2d",
                 "plain": false,
                 "navigateTo": {
                   "screenId": "",
@@ -890,10 +1090,35 @@
               }
             },
             {
-              "components": [],
+              "components": [
+                {
+                  "id": "component-revenue-table",
+                  "type": "table",
+                  "label": "业务收入明细",
+                  "icon": "Grid",
+                  "isPreset": true,
+                  "options": {
+                    "striped": true,
+                    "compact": false
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"columns\":[{\"key\":\"business\",\"label\":\"业务类型\"},{\"key\":\"revenue\",\"label\":\"业务收入\"},{\"key\":\"share\",\"label\":\"收入占比\"},{\"key\":\"margin\",\"label\":\"毛利率\"},{\"key\":\"growth\",\"label\":\"同比增长\"}],\"rows\":[{\"business\":\"智慧园区\",\"revenue\":\"335 万\",\"share\":\"28.5%\",\"margin\":\"43.9%\",\"growth\":\"12.5%\"},{\"business\":\"数据服务\",\"revenue\":\"274 万\",\"share\":\"23.3%\",\"margin\":\"48.2%\",\"growth\":\"9.8%\"},{\"business\":\"设备租赁\",\"revenue\":\"235 万\",\"share\":\"20.0%\",\"margin\":\"42.1%\",\"growth\":\"6.4%\"},{\"business\":\"运维服务\",\"revenue\":\"210 万\",\"share\":\"17.9%\",\"margin\":\"39.0%\",\"growth\":\"15.2%\"},{\"business\":\"其他\",\"revenue\":\"120 万\",\"share\":\"10.2%\",\"margin\":\"31.7%\",\"growth\":\"3.6%\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
               "props": {
                 "title": "",
-                "background": "#1a1a2e",
+                "background": "#0d1b2d",
                 "plain": false,
                 "navigateTo": {
                   "screenId": "",
@@ -904,24 +1129,632 @@
             }
           ],
           "headerZone": {
-            "component": null,
+            "component": {
+              "id": "component-revenue-header",
+              "name": "OperationDetailHeader",
+              "label": "业务收入详情",
+              "isPreset": false,
+              "width": null,
+              "options": {
+                "showContext": true,
+                "showBack": true
+              },
+              "dataSource": {
+                "type": "mock",
+                "json": "",
+                "api": "",
+                "method": "GET",
+                "body": "",
+                "refreshInterval": 0
+              },
+              "navigateTo": {
+                "screenId": "",
+                "passClickData": true,
+                "paramsJson": "{}"
+              }
+            },
             "config": {
               "noPadding": false,
-              "heightMode": "auto",
-              "height": 120
+              "heightMode": "fixed",
+              "height": 140
             }
           },
           "mapZone": {
             "component": null,
             "config": {
-              "fullscreen": true,
+              "fullscreen": false,
               "opacity": 0.9,
               "contentOpacity": 1
             }
           }
         },
-        "published": false,
-        "enabled": false
+        "published": true,
+        "enabled": true,
+        "publishedAt": "2026-12-23T00:00:00.000Z"
+      }
+    ]
+  },
+  {
+    "id": "screen-sales-detail",
+    "name": "销售对比详情",
+    "isMainScreen": false,
+    "version": "v1.0",
+    "versions": [
+      {
+        "version": "v1.0",
+        "config": {
+          "template": "left-main",
+          "screenWidth": 1920,
+          "screenHeight": 1080,
+          "zones": [
+            {
+              "components": [
+                {
+                  "id": "component-sales-kpi",
+                  "name": "OperationKpiCards",
+                  "label": "年度销售指标",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showTrend": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"label\":\"年度销售额\",\"value\":1670,\"unit\":\"万元\",\"trend\":14.2,\"color\":\"#4fc3ff\"},{\"label\":\"年度销售利润\",\"value\":660,\"unit\":\"万元\",\"trend\":11.6,\"color\":\"#63e6be\"},{\"label\":\"综合销售利润率\",\"value\":39.5,\"unit\":\"%\",\"trend\":1.8,\"color\":\"#b39dff\"},{\"label\":\"季度最高销售额\",\"value\":520,\"unit\":\"万元\",\"trend\":8.3,\"color\":\"#ffc86b\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-sales-funnel",
+                  "name": "ConversionFunnel",
+                  "label": "销售转化漏斗",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showRate": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"name\":\"线索客户\",\"value\":2860,\"color\":\"#3aaed8\"},{\"name\":\"有效商机\",\"value\":1640,\"color\":\"#38bdd0\"},{\"name\":\"报价方案\",\"value\":980,\"color\":\"#43cfb7\"},{\"name\":\"合同签订\",\"value\":520,\"color\":\"#69d6a0\"},{\"name\":\"完成回款\",\"value\":410,\"color\":\"#9bdc83\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-sales-bar",
+                  "name": "QuarterSalesCompare",
+                  "label": "季度销售额与利润对比",
+                  "isPreset": false,
+                  "options": {
+                    "showProfitRate": true,
+                    "highlightBest": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"xAxis\":[\"Q1\",\"Q2\",\"Q3\",\"Q4\"],\"series\":[{\"name\":\"销售额\",\"data\":[320,450,380,520]},{\"name\":\"利润\",\"data\":[120,180,150,210]}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-sales-table",
+                  "name": "SalesQuarterCards",
+                  "label": "季度销售明细",
+                  "isPreset": false,
+                  "options": {
+                    "showTarget": true,
+                    "compact": false
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"columns\":[{\"key\":\"quarter\",\"label\":\"季度\"},{\"key\":\"sales\",\"label\":\"销售额\"},{\"key\":\"profit\",\"label\":\"销售利润\"},{\"key\":\"margin\",\"label\":\"利润率\"},{\"key\":\"target\",\"label\":\"目标完成率\"}],\"rows\":[{\"quarter\":\"Q1\",\"sales\":\"320 万\",\"profit\":\"120 万\",\"margin\":\"37.5%\",\"target\":\"80.0%\"},{\"quarter\":\"Q2\",\"sales\":\"450 万\",\"profit\":\"180 万\",\"margin\":\"40.0%\",\"target\":\"90.0%\"},{\"quarter\":\"Q3\",\"sales\":\"380 万\",\"profit\":\"150 万\",\"margin\":\"39.5%\",\"target\":\"79.2%\"},{\"quarter\":\"Q4\",\"sales\":\"520 万\",\"profit\":\"210 万\",\"margin\":\"40.4%\",\"target\":\"86.7%\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            }
+          ],
+          "headerZone": {
+            "component": {
+              "id": "component-sales-header",
+              "name": "OperationDetailHeader",
+              "label": "销售对比详情",
+              "isPreset": false,
+              "width": null,
+              "options": {
+                "showContext": true,
+                "showBack": true
+              },
+              "dataSource": {
+                "type": "mock",
+                "json": "",
+                "api": "",
+                "method": "GET",
+                "body": "",
+                "refreshInterval": 0
+              },
+              "navigateTo": {
+                "screenId": "",
+                "passClickData": true,
+                "paramsJson": "{}"
+              }
+            },
+            "config": {
+              "noPadding": false,
+              "heightMode": "fixed",
+              "height": 140
+            }
+          },
+          "mapZone": {
+            "component": null,
+            "config": {
+              "fullscreen": false,
+              "opacity": 0.9,
+              "contentOpacity": 1
+            }
+          }
+        },
+        "published": true,
+        "enabled": true,
+        "publishedAt": "2026-12-23T00:00:00.000Z"
+      }
+    ]
+  },
+  {
+    "id": "screen-target-detail",
+    "name": "目标完成详情",
+    "isMainScreen": false,
+    "version": "v1.0",
+    "versions": [
+      {
+        "version": "v1.0",
+        "config": {
+          "template": "left-main",
+          "screenWidth": 1920,
+          "screenHeight": 1080,
+          "zones": [
+            {
+              "components": [
+                {
+                  "id": "component-target-kpi",
+                  "name": "OperationKpiCards",
+                  "label": "目标执行概览",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showTrend": false
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"label\":\"平均完成率\",\"value\":71.3,\"unit\":\"%\",\"color\":\"#4fc3ff\"},{\"label\":\"高完成度目标\",\"value\":1,\"unit\":\"项\",\"color\":\"#63e6be\"},{\"label\":\"重点关注目标\",\"value\":2,\"unit\":\"项\",\"color\":\"#ffc86b\"},{\"label\":\"年度目标总数\",\"value\":4,\"unit\":\"项\",\"color\":\"#b39dff\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-target-progress",
+                  "name": "ProgressRing",
+                  "label": "核心目标完成度",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showLabel": true,
+                    "ringSize": 68
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"label\":\"年度营收\",\"value\":78,\"total\":100,\"unit\":\"%\",\"color\":\"#409eff\"},{\"label\":\"客户增长\",\"value\":64,\"total\":100,\"unit\":\"%\",\"color\":\"#67c23a\"},{\"label\":\"项目交付\",\"value\":92,\"total\":100,\"unit\":\"%\",\"color\":\"#e6a23c\"},{\"label\":\"回款率\",\"value\":51,\"total\":100,\"unit\":\"%\",\"color\":\"#f56c6c\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-target-bar",
+                  "name": "TargetAchievementGauge",
+                  "label": "目标完成率对比",
+                  "isPreset": false,
+                  "options": {
+                    "showBaseline": true,
+                    "warningThreshold": 70
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"xAxis\":[\"年度营收\",\"客户增长\",\"项目交付\",\"回款率\"],\"series\":[{\"name\":\"当前完成率\",\"data\":[78,64,92,51]},{\"name\":\"年度目标\",\"data\":[100,100,100,100]}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-target-table",
+                  "name": "TargetExecutionBoard",
+                  "label": "目标执行明细",
+                  "isPreset": false,
+                  "options": {
+                    "showDepartment": true,
+                    "showStatus": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"columns\":[{\"key\":\"target\",\"label\":\"目标\"},{\"key\":\"current\",\"label\":\"当前完成\"},{\"key\":\"goal\",\"label\":\"年度目标\"},{\"key\":\"rate\",\"label\":\"完成率\"},{\"key\":\"department\",\"label\":\"责任部门\"},{\"key\":\"status\",\"label\":\"状态\"}],\"rows\":[{\"target\":\"年度营收\",\"current\":\"12967 万元\",\"goal\":\"16625 万元\",\"rate\":\"78%\",\"department\":\"财务部\",\"status\":\"进行中\"},{\"target\":\"客户增长\",\"current\":\"320 家\",\"goal\":\"500 家\",\"rate\":\"64%\",\"department\":\"市场部\",\"status\":\"待提升\"},{\"target\":\"项目交付\",\"current\":\"46 个\",\"goal\":\"50 个\",\"rate\":\"92%\",\"department\":\"交付部\",\"status\":\"推进良好\"},{\"target\":\"回款率\",\"current\":\"51%\",\"goal\":\"100%\",\"rate\":\"51%\",\"department\":\"财务部\",\"status\":\"重点预警\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            }
+          ],
+          "headerZone": {
+            "component": {
+              "id": "component-target-header",
+              "name": "OperationDetailHeader",
+              "label": "目标完成详情",
+              "isPreset": false,
+              "width": null,
+              "options": {
+                "showContext": true,
+                "showBack": true
+              },
+              "dataSource": {
+                "type": "mock",
+                "json": "",
+                "api": "",
+                "method": "GET",
+                "body": "",
+                "refreshInterval": 0
+              },
+              "navigateTo": {
+                "screenId": "",
+                "passClickData": true,
+                "paramsJson": "{}"
+              }
+            },
+            "config": {
+              "noPadding": false,
+              "heightMode": "fixed",
+              "height": 140
+            }
+          },
+          "mapZone": {
+            "component": null,
+            "config": {
+              "fullscreen": false,
+              "opacity": 0.9,
+              "contentOpacity": 1
+            }
+          }
+        },
+        "published": true,
+        "enabled": true,
+        "publishedAt": "2026-12-23T00:00:00.000Z"
+      }
+    ]
+  },
+  {
+    "id": "screen-project-detail",
+    "name": "项目进度详情",
+    "isMainScreen": false,
+    "version": "v1.0",
+    "versions": [
+      {
+        "version": "v1.0",
+        "config": {
+          "template": "left-main",
+          "screenWidth": 1920,
+          "screenHeight": 1080,
+          "zones": [
+            {
+              "components": [
+                {
+                  "id": "component-project-kpi",
+                  "name": "OperationKpiCards",
+                  "label": "项目交付概览",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "showTrend": false
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"label\":\"重点项目\",\"value\":4,\"unit\":\"个\",\"color\":\"#4fc3ff\"},{\"label\":\"平均项目进度\",\"value\":70.3,\"unit\":\"%\",\"color\":\"#63e6be\"},{\"label\":\"已完成项目\",\"value\":1,\"unit\":\"个\",\"color\":\"#b39dff\"},{\"label\":\"延迟风险项目\",\"value\":1,\"unit\":\"个\",\"color\":\"#ffc86b\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                },
+                {
+                  "id": "component-project-timeline",
+                  "name": "TimelineList",
+                  "label": "项目关键节点",
+                  "isPreset": false,
+                  "width": null,
+                  "options": {
+                    "maxItems": 5,
+                    "showTime": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"items\":[{\"time\":\"12-23\",\"title\":\"数据中台完成接口联调\",\"description\":\"实际进度 62%，低于计划 13 个百分点\",\"status\":\"warning\"},{\"time\":\"12-22\",\"title\":\"智慧园区一期进入验收准备\",\"description\":\"实际进度 85%，正在整理验收材料\",\"status\":\"info\"},{\"time\":\"12-20\",\"title\":\"客户运营系统里程碑延迟\",\"description\":\"实际进度 34%，需协调开发资源\",\"status\":\"danger\"},{\"time\":\"12-18\",\"title\":\"设备巡检平台完成验收\",\"description\":\"项目进度 100%，已交付使用\",\"status\":\"success\"},{\"time\":\"12-16\",\"title\":\"项目周会更新交付计划\",\"description\":\"四项重点项目已明确下一节点\",\"status\":\"info\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-project-bar",
+                  "name": "ProjectScheduleCompare",
+                  "label": "项目实际与计划进度",
+                  "isPreset": false,
+                  "options": {
+                    "showDeviation": true,
+                    "showPlanned": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"xAxis\":[\"智慧园区一期\",\"数据中台建设\",\"设备巡检平台\",\"客户运营系统\"],\"series\":[{\"name\":\"实际进度\",\"data\":[85,62,100,34]},{\"name\":\"计划进度\",\"data\":[90,75,100,55]}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            },
+            {
+              "components": [
+                {
+                  "id": "component-project-table",
+                  "name": "ProjectMilestoneBoard",
+                  "label": "重点项目进度明细",
+                  "isPreset": false,
+                  "options": {
+                    "showOwner": true,
+                    "showDeadline": true
+                  },
+                  "dataSource": {
+                    "type": "json",
+                    "json": "{\"columns\":[{\"key\":\"project\",\"label\":\"项目\"},{\"key\":\"owner\",\"label\":\"负责人\"},{\"key\":\"actual\",\"label\":\"实际进度\"},{\"key\":\"planned\",\"label\":\"计划进度\"},{\"key\":\"milestone\",\"label\":\"当前节点\"},{\"key\":\"deadline\",\"label\":\"计划完成\"},{\"key\":\"status\",\"label\":\"状态\"}],\"rows\":[{\"project\":\"智慧园区一期\",\"owner\":\"张伟\",\"actual\":\"85%\",\"planned\":\"90%\",\"milestone\":\"验收准备\",\"deadline\":\"2027-02-28\",\"status\":\"进行中\"},{\"project\":\"数据中台建设\",\"owner\":\"李娜\",\"actual\":\"62%\",\"planned\":\"75%\",\"milestone\":\"接口联调\",\"deadline\":\"2027-03-31\",\"status\":\"进行中\"},{\"project\":\"设备巡检平台\",\"owner\":\"王强\",\"actual\":\"100%\",\"planned\":\"100%\",\"milestone\":\"项目验收\",\"deadline\":\"2026-12-18\",\"status\":\"已完成\"},{\"project\":\"客户运营系统\",\"owner\":\"赵敏\",\"actual\":\"34%\",\"planned\":\"55%\",\"milestone\":\"功能开发\",\"deadline\":\"2027-04-30\",\"status\":\"延迟\"}]}",
+                    "api": "",
+                    "method": "GET",
+                    "body": "",
+                    "refreshInterval": 0
+                  },
+                  "navigateTo": {
+                    "screenId": "",
+                    "passClickData": true,
+                    "paramsJson": "{}"
+                  }
+                }
+              ],
+              "props": {
+                "title": "",
+                "background": "#0d1b2d",
+                "plain": false,
+                "navigateTo": {
+                  "screenId": "",
+                  "passClickData": true,
+                  "paramsJson": "{}"
+                }
+              }
+            }
+          ],
+          "headerZone": {
+            "component": {
+              "id": "component-project-header",
+              "name": "OperationDetailHeader",
+              "label": "项目进度详情",
+              "isPreset": false,
+              "width": null,
+              "options": {
+                "showContext": true,
+                "showBack": true
+              },
+              "dataSource": {
+                "type": "mock",
+                "json": "",
+                "api": "",
+                "method": "GET",
+                "body": "",
+                "refreshInterval": 0
+              },
+              "navigateTo": {
+                "screenId": "",
+                "passClickData": true,
+                "paramsJson": "{}"
+              }
+            },
+            "config": {
+              "noPadding": false,
+              "heightMode": "fixed",
+              "height": 140
+            }
+          },
+          "mapZone": {
+            "component": null,
+            "config": {
+              "fullscreen": false,
+              "opacity": 0.9,
+              "contentOpacity": 1
+            }
+          }
+        },
+        "published": true,
+        "enabled": true,
+        "publishedAt": "2026-12-23T00:00:00.000Z"
       }
     ]
   }

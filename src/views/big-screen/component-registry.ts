@@ -20,6 +20,8 @@ export interface CustomComponentDefinition {
   name: string
   label: string
   isPreset: false
+  /** 组件源文件相对项目根目录的路径，便于配置页定位 */
+  path: string
   width?: number
   options?: ComponentOption[]
 }
@@ -76,6 +78,7 @@ export function loadCustomComponents(): Promise<void> {
             name,
             label: component.label || component.name || component.__name || name,
             isPreset: false,
+            path: `src/views/big-screen/custom/${name}.vue`,
             options: component.options,
           })
         } catch (error) {
@@ -93,6 +96,15 @@ export function loadCustomComponents(): Promise<void> {
 export function resolveScreenComponent(component: ScreenComponent): Component | undefined {
   if (component.isPreset) return component.type ? presetComponentMap[component.type] : undefined
   return component.name ? customComponentMap.value[component.name] : undefined
+}
+
+/** 获取自定义组件源文件路径，供配置页定位；预设组件返回 null */
+export function getCustomComponentPath(component: ScreenComponent): string | null {
+  if (component.isPreset || !component.name) return null
+  return (
+    customComponents.value.find((item) => item.name === component.name)?.path ??
+    `src/views/big-screen/custom/${component.name}.vue`
+  )
 }
 
 /** 高度由自身内容决定的组件：槽位高度跟随组件，不参与均分 */

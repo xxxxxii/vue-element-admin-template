@@ -28,6 +28,7 @@ import BigScreenRenderer from "./components/BigScreenRenderer.vue";
 import ComponentPreview from "./components/ComponentPreview.vue";
 import {
   customComponents,
+  getCustomComponentPath,
   hasOwnHeight,
   isDockBottom,
   loadCustomComponents,
@@ -132,7 +133,8 @@ const filteredCustomComponents = computed(() => {
   return customComponents.value.filter(
     (component) =>
       component.label.toLocaleLowerCase().includes(keyword) ||
-      component.name.toLocaleLowerCase().includes(keyword),
+      component.name.toLocaleLowerCase().includes(keyword) ||
+      component.path.toLocaleLowerCase().includes(keyword),
   );
 });
 
@@ -604,6 +606,10 @@ function hideComponentPreview(): void {
   previewDefinition.value = null;
 }
 
+function componentPath(component: ScreenComponent | null): string | null {
+  return component ? getCustomComponentPath(component) : null;
+}
+
 function handleDragStart(event: DragEvent, definition: ComponentDefinition): void {
   hideComponentPreview();
   if (!event.dataTransfer) return;
@@ -635,6 +641,10 @@ function getDraggedDefinition(event: DragEvent): ComponentDefinition | null {
         name: value.name,
         label: value.label,
         isPreset: false,
+        path:
+          typeof value.path === "string"
+            ? value.path
+            : `src/views/big-screen/custom/${value.name}.vue`,
         ...(typeof value.width === "number" ? { width: value.width } : {}),
       };
     }
@@ -1200,14 +1210,14 @@ onUnmounted(() => {
         </div>
 
         <div class="panel-title custom-panel-title">自定义组件</div>
-        <el-input v-model="customSearchKey" placeholder="搜索名称或组件" clearable />
+        <el-input v-model="customSearchKey" placeholder="搜索名称或路径" clearable />
         <div class="component-list custom-component-list">
           <div
             v-for="component in filteredCustomComponents"
             :key="component.name"
             class="component-item"
             draggable="true"
-            :title="component.label"
+            :title="`${component.label} · ${component.path}`"
             @dragstart="handleDragStart($event, component)"
             @mouseenter="showComponentPreview(component, $event)"
             @mouseleave="hideComponentPreview"
@@ -1310,6 +1320,13 @@ onUnmounted(() => {
                     <div v-else class="component-placeholder">
                       {{ draft.headerZone.component.label }}
                     </div>
+                    <span
+                      v-if="componentPath(draft.headerZone.component)"
+                      class="component-path-tag"
+                      :title="componentPath(draft.headerZone.component) ?? ''"
+                    >
+                      {{ componentPath(draft.headerZone.component) }}
+                    </span>
                     <el-button
                       class="remove-component"
                       type="danger"
@@ -1344,6 +1361,13 @@ onUnmounted(() => {
                   v-if="resolveScreenComponent(draft.mapZone.component)"
                   :options="draft.mapZone.component.options"
                 />
+                <span
+                  v-if="componentPath(draft.mapZone.component)"
+                  class="component-path-tag"
+                  :title="componentPath(draft.mapZone.component) ?? ''"
+                >
+                  {{ componentPath(draft.mapZone.component) }}
+                </span>
                 <span class="canvas-map-caption">地图背景 · 点击配置</span>
               </div>
 
@@ -1393,6 +1417,13 @@ onUnmounted(() => {
                         :options="component.options"
                       />
                       <div v-else class="component-placeholder">{{ component.label }}</div>
+                      <span
+                        v-if="componentPath(component)"
+                        class="component-path-tag"
+                        :title="componentPath(component) ?? ''"
+                      >
+                        {{ componentPath(component) }}
+                      </span>
                       <el-button
                         class="remove-component"
                         type="danger"
@@ -1837,6 +1868,9 @@ onUnmounted(() => {
       aria-hidden="true"
     >
       <div class="component-preview-title">{{ previewComponent.label }}</div>
+      <div v-if="componentPath(previewComponent)" class="component-preview-path">
+        {{ componentPath(previewComponent) }}
+      </div>
       <div class="component-preview-body">
         <div class="component-preview-stage">
           <ComponentPreview>
@@ -2432,6 +2466,16 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
+.component-preview-path {
+  margin: -4px 0 8px;
+  overflow: hidden;
+  color: var(--bs-muted);
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .component-preview-body {
   position: relative;
   height: 180px;
@@ -2837,7 +2881,7 @@ onUnmounted(() => {
 }
 
 /* 用 flex 拉伸组件根节点，绝对定位的组件（如底部视频面板）保持自身高度 */
-.canvas-component > :not(.remove-component) {
+.canvas-component > :not(.remove-component):not(.component-path-tag) {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -2846,6 +2890,35 @@ onUnmounted(() => {
 .header-component {
   flex: 1;
   width: 100%;
+}
+
+/* 自定义组件源文件路径：悬停组件时显示，不拦截鼠标，抵消画布缩放保持可读 */
+.component-path-tag {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  z-index: 15;
+  max-width: calc(100% - 40px);
+  overflow: hidden;
+  padding: 1px 5px;
+  color: var(--bs-canvas-accent);
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--bs-canvas-overlay);
+  border: 1px solid color-mix(in srgb, var(--bs-canvas-accent) 20%, transparent);
+  border-radius: 3px;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(var(--canvas-inverse-scale, 1));
+  transform-origin: top left;
+  transition: opacity 0.15s ease;
+}
+
+.canvas-component:hover .component-path-tag,
+.canvas-map-layer:hover > .component-path-tag {
+  opacity: 1;
 }
 
 .remove-component {
