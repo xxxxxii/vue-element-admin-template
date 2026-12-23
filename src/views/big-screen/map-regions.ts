@@ -1,5 +1,3 @@
-import chinaGeoJson from './assets/china.json'
-
 export interface MapRegionOption {
   label: string
   value: string
@@ -128,10 +126,23 @@ function decodeRegionGeoJson(data: unknown): unknown {
   return { type: source.type ?? 'FeatureCollection', features }
 }
 
+/** 解码结果按区域缓存：避免切换大屏、打开预览时重复解码 UTF-8 压缩坐标 */
+const decodedRegionCache = new Map<string, unknown>()
+
 export async function loadRegionGeoJson(region: string): Promise<unknown> {
-  if (region === 'china') return decodeRegionGeoJson(chinaGeoJson)
-  const loader = regionModules[`./assets/regions/${region}.json`]
-  if (!loader) throw new Error(`未找到区域地图：${region}`)
-  const module = await loader()
-  return decodeRegionGeoJson(module.default)
+  const cached = decodedRegionCache.get(region)
+  if (cached !== undefined) return cached
+  let raw: unknown
+  if (region === 'china') {
+    const module = await import('./assets/china.json')
+    raw = module.default
+  } else {
+    const loader = regionModules[`./assets/regions/${region}.json`]
+    if (!loader) throw new Error(`未找到区域地图：${region}`)
+    const module = await loader()
+    raw = module.default
+  }
+  const decoded = decodeRegionGeoJson(raw)
+  decodedRegionCache.set(region, decoded)
+  return decoded
 }

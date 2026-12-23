@@ -594,6 +594,10 @@ const previewStyle = ref<CSSProperties>({});
 const previewComponent = computed<ScreenComponent | null>(() =>
   previewDefinition.value ? createScreenComponent(previewDefinition.value) : null,
 );
+/** 悬停预览不实例化高德地图，避免鼠标划过组件列表时反复加载地图 SDK 与行政区数据 */
+const isMapPreview = computed(
+  () => previewComponent.value?.isPreset === true && previewComponent.value.type === "map-chart",
+);
 
 function showComponentPreview(definition: ComponentDefinition, event: MouseEvent): void {
   previewDefinition.value = definition;
@@ -1353,7 +1357,11 @@ onUnmounted(() => {
                   'is-center': !draft.mapZone.config.fullscreen,
                   selected: selectedZoneType === 'map',
                 }"
-                :style="{ opacity: draft.mapZone.config.opacity }"
+                :style="{
+                  opacity: draft.mapZone.config.opacity,
+                  '--map-render-scale': String(canvasScale),
+                  '--map-render-inverse-scale': String(1 / canvasScale),
+                }"
                 @click.stop="selectMapZone"
               >
                 <component
@@ -1876,11 +1884,16 @@ onUnmounted(() => {
           <ComponentPreview>
             <component
               :is="resolveScreenComponent(previewComponent)"
-              v-if="resolveScreenComponent(previewComponent)"
+              v-if="!isMapPreview && resolveScreenComponent(previewComponent)"
               :title="previewComponent.label"
               :data-source="previewComponent.dataSource"
               :options="previewComponent.options"
             />
+            <div v-else-if="isMapPreview" class="component-preview-map-tip">
+              <el-icon :size="22"><LocationInformation /></el-icon>
+              <span>高德地图 · 悬停预览不加载地图</span>
+              <small>拖入画布或点击「预览」查看</small>
+            </div>
           </ComponentPreview>
         </div>
       </div>
@@ -2474,6 +2487,24 @@ onUnmounted(() => {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.component-preview-map-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--bs-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.component-preview-map-tip small {
+  font-size: 10px;
+  opacity: 0.8;
 }
 
 .component-preview-body {

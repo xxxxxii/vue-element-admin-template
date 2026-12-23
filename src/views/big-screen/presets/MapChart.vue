@@ -157,6 +157,23 @@ const visual = computed<ResolvedMapVisualOptions>(() => ({
   roam: readBoolean(runtimeOptions.value.roam, props.options?.roam, defaultMapVisualOptions.roam),
 }))
 
+/** 地图与遮罩就绪前的兜底底色，按遮罩颜色与透明度混合，避免高德默认白底闪烁 */
+const backdropColor = computed(() => visual.value.maskColor)
+const backdropOpacity = computed(() => (visual.value.maskEnabled ? visual.value.maskOpacity : 0))
+
+/** 高德 JS API 只需加载一次，多个地图实例（画布/预览）共享同一 Promise */
+let amapLoadPromise: Promise<AmapNamespace> | null = null
+function loadAmapSdk(key: string): Promise<AmapNamespace> {
+  amapLoadPromise ??= loadAmap({ key, version: '2.0' }).then(
+    (sdk) => sdk as AmapNamespace,
+    (error) => {
+      amapLoadPromise = null
+      throw error
+    },
+  )
+  return amapLoadPromise
+}
+
 let amap: AmapNamespace | null = null
 let map: AmapMap | null = null
 let overlays: AmapOverlay[] = []
@@ -171,6 +188,14 @@ let lastRegion = ''
 let lastStyle: MapStyleKey | null = null
 let lastPitch = 0
 let lastRotation = 0
+let lastOverlaySignature = ''
+let lastInteractionsSignature = ''
+let lastView3D = false
+let lastZoomScale = 1
+let renderFrame = 0
+let pendingFitView = false
+let currentRegion = ''
+const maskPolygonCache = new Map<string, Polygon[]>()
 
 const WORLD_RING: Pair[] = [
   [-180, -85],
@@ -279,22 +304,111 @@ function getRegionCenter(geoJson: unknown): [number, number] {
   return [(minLng + maxLng) / 2, (minLat + maxLat) / 2]
 }
 
-/** 世界范围减去区域，得到区域外的简单多边形（避免高德多环渲染伪影） */
-function buildMaskPolygons(geoJson: unknown): Polygon[] {
-  const regions: Polygon[] = getPolygonRings(geoJson)
+/** Douglas-Peucker 抽稀：减少高德矢量多边形顶点，提升拖动/缩放流畅度 */
+function simplifyRing(ring: number[][], epsilon: number): number[][] {
+  if (ring.length <= 4) return ring
+  const keep = new Uint8Array(ring.length)
+  keep[0] = 1
+  keep[ring.length - 1] = 1
+  const epsSq = epsilon * epsilon
+  const stack: Array<[number, number]> = [[0, ring.length - 1]]
+  while (stack.length > 0) {
+    const [start, end] = stack.pop() as [number, number]
+    if (end - start < 2) continue
+    const a = ring[start] as [number, number]
+    const b = ring[end] as [number, number]
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const lenSq = dx * dx + dy * dy
+    let maxDistSq = 0
+    let maxIndex = -1
+    for (let i = start + 1; i < end; i++) {
+      const p = ring[i] as [number, number]
+      const distSq =
+        lenSq === 0
+          ? (p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2
+          : (() => {
+              const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq))
+              return (p[0] - (a[0] + t * dx)) ** 2 + (p[1] - (a[1] + t * dy)) ** 2
+            })()
+      if (distSq > maxDistSq) {
+        maxDistSq = distSq
+        maxIndex = i
+      }
+    }
+    if (maxDistSq > epsSq && maxIndex > 0) {
+      keep[maxIndex] = 1
+      stack.push([start, maxIndex], [maxIndex, end])
+    }
+  }
+  return ring.filter((_, index) => keep[index] === 1)
+}
+
+/** 按环的跨度自适应抽稀阈值，兼顾小行政区细节与大区域性能 */
+function adaptiveEpsilon(ring: number[][]): number {
+  let minLng = Infinity
+  let maxLng = -Infinity
+  let minLat = Infinity
+  let maxLat = -Infinity
+  for (const point of ring) {
+    const lng = point[0] ?? 0
+    const lat = point[1] ?? 0
+    if (lng < minLng) minLng = lng
+    if (lng > maxLng) maxLng = lng
+    if (lat < minLat) minLat = lat
+    if (lat > maxLat) maxLat = lat
+  }
+  return Math.max(0.02, Math.max(maxLng - minLng, maxLat - minLat) * 0.005)
+}
+
+function ringArea(ring: number[][]): number {
+  let sum = 0
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i] as [number, number]
+    const b = ring[(i + 1) % ring.length] as [number, number]
+    sum += a[0] * b[1] - b[0] * a[1]
+  }
+  return Math.abs(sum) / 2
+}
+
+/** 精简后的区域外环按区域缓存；过滤微小岛礁并按跨度抽稀，区域与遮罩共享以确保边界贴合 */
+const baseRegionCache = new Map<string, number[][][]>()
+
+function getBaseRings(region: string, geoJson: unknown): number[][][] {
+  const cached = baseRegionCache.get(region)
+  if (cached) return cached
+  const outerRings = getPolygonRings(geoJson)
     .map((rings) => rings[0])
     .filter((ring): ring is number[][] => Array.isArray(ring) && ring.length > 2)
-    .map((ring) => [ring as Pair[]])
+  const totalArea = outerRings.reduce((sum, ring) => sum + ringArea(ring), 0)
+  const rings = outerRings
+    .filter((ring) => ringArea(ring) >= totalArea * 0.0002)
+    .map((ring) => simplifyRing(ring, adaptiveEpsilon(ring)))
+  baseRegionCache.set(region, rings)
+  return rings
+}
+
+/** 世界范围减去区域，只保留有效遮罩块并过滤坐标噪声导致的细碎多边形 */
+function buildMaskPolygons(region: string, geoJson: unknown): Polygon[] {
+  const baseRings = getBaseRings(region, geoJson)
+  const regions: Polygon[] = baseRings.map((ring) => [ring as Pair[]])
   if (regions.length === 0) return [[WORLD_RING]]
+  const totalArea = baseRings.reduce((sum, ring) => sum + ringArea(ring), 0)
   try {
     return difference([WORLD_RING], ...regions)
+      .map((polygon) => polygon[0])
+      .filter(
+        (ring): ring is Pair[] =>
+          Array.isArray(ring) && ring.length >= 3 && ringArea(ring) >= totalArea * 0.005,
+      )
+      .map((ring): Polygon => [simplifyRing(ring, 0.03) as Pair[]])
   } catch (error) {
     console.warn('[big-screen] 区域遮罩计算失败', error)
     return []
   }
 }
 
-function renderRegion(): void {
+function renderRegion(needFitView = false): void {
   if (!map || !amap || !currentGeoJson) return
   const instance = map
   const ns = amap
@@ -303,7 +417,10 @@ function renderRegion(): void {
   clearOverlays()
 
   if (config.maskEnabled && config.maskOpacity > 0) {
-    if (!maskPolygons) maskPolygons = buildMaskPolygons(currentGeoJson)
+    if (!maskPolygons) {
+      maskPolygons = buildMaskPolygons(currentRegion, currentGeoJson)
+      maskPolygonCache.set(currentRegion, maskPolygons)
+    }
     maskPolygons.forEach((polygon) => {
       const ring = polygon[0]
       if (!ring || ring.length < 3) return
@@ -320,41 +437,30 @@ function renderRegion(): void {
     })
   }
 
-  getPolygonRings(currentGeoJson).forEach((rings) => {
-    // 高德对多环（带洞）多边形支持不稳定，这里只取外环，避免出现三角伪影
-    const outerRing = rings[0]
-    if (!outerRing || outerRing.length < 3) return
-    if (config.showArea) {
-      const fill = new ns.Polygon({
+  // 面填充与边界合并为单个多边形，覆盖物数量减半；使用缓存的精简外环
+  if (config.showArea || config.showBorder) {
+    getBaseRings(currentRegion, currentGeoJson).forEach((outerRing) => {
+      if (outerRing.length < 3) return
+      const polygon = new ns.Polygon({
         path: outerRing,
-        fillColor: style.fillColor,
-        fillOpacity: style.fillOpacity,
-        strokeWeight: 0,
+        fillColor: config.showArea ? style.fillColor : 'transparent',
+        fillOpacity: config.showArea ? style.fillOpacity : 0,
+        strokeColor: config.showBorder ? style.strokeColor : 'transparent',
+        strokeOpacity: config.showBorder ? style.strokeOpacity : 0,
+        strokeWeight: config.showBorder ? config.borderWidth : 0,
         bubble: true,
         zIndex: 70,
       })
-      instance.add(fill)
-      overlays.push(fill)
-      fitOverlays.push(fill)
-    }
-    if (config.showBorder) {
-      const border = new ns.Polygon({
-        path: outerRing,
-        fillOpacity: 0,
-        strokeColor: style.strokeColor,
-        strokeOpacity: style.strokeOpacity,
-        strokeWeight: config.borderWidth,
-        bubble: true,
-        zIndex: 80,
-      })
-      instance.add(border)
-      overlays.push(border)
-      fitOverlays.push(border)
-    }
-  })
+      instance.add(polygon)
+      overlays.push(polygon)
+      fitOverlays.push(polygon)
+    })
+  }
 
-  if (fitOverlays.length > 0) {
-    instance.setFitView(fitOverlays, true, [40, 40, 40, 40])
+  const zoomChanged = Math.abs(config.zoomScale - lastZoomScale) > 0.01
+  lastZoomScale = config.zoomScale
+  if (fitOverlays.length > 0 && (needFitView || zoomChanged)) {
+    if (needFitView) instance.setFitView(fitOverlays, true, [40, 40, 40, 40])
     if (Math.abs(config.zoomScale - 1) > 0.01) {
       const baseZoom = instance.getZoom?.() ?? 4
       const targetZoom = Math.min(18, Math.max(2, baseZoom + Math.log2(config.zoomScale)))
@@ -365,6 +471,36 @@ function renderRegion(): void {
 
 let currentGeoJson: unknown = null
 
+/** 仅影响覆盖物几何/样式的参数参与签名，避免无关配置变更触发重绘 */
+function overlaySignature(config: ResolvedMapVisualOptions): string {
+  return [
+    config.region,
+    config.mapStyle,
+    config.showArea,
+    config.showBorder,
+    config.borderWidth,
+    config.maskEnabled,
+    config.maskColor,
+    config.maskOpacity,
+    config.zoomScale,
+  ].join('|')
+}
+
+/** 按帧合并覆盖物重建；仅区域切换/首次加载时重新适配视野，保留用户缩放与拖动状态 */
+function scheduleRenderRegion(force = false, fitView = false): void {
+  const signature = overlaySignature(visual.value)
+  if (!force && signature === lastOverlaySignature) return
+  lastOverlaySignature = signature
+  if (fitView) pendingFitView = true
+  if (renderFrame) cancelAnimationFrame(renderFrame)
+  renderFrame = requestAnimationFrame(() => {
+    renderFrame = 0
+    const shouldFit = pendingFitView
+    pendingFitView = false
+    renderRegion(shouldFit)
+  })
+}
+
 async function applyRegion(region: string): Promise<void> {
   if (!map) return
   const token = ++regionToken
@@ -372,8 +508,9 @@ async function applyRegion(region: string): Promise<void> {
     const geoJson = await loadRegionGeoJson(region)
     if (token !== regionToken || !map) return
     currentGeoJson = geoJson
-    maskPolygons = null
-    renderRegion()
+    currentRegion = region
+    maskPolygons = maskPolygonCache.get(region) ?? null
+    scheduleRenderRegion(true, true)
   } catch (error) {
     console.warn(`[big-screen] 区域地图加载失败：${region}`, error)
   }
@@ -386,6 +523,9 @@ function applyStyle(styleKey: MapStyleKey): void {
 
 function applyInteractions(config: ResolvedMapVisualOptions): void {
   if (!map) return
+  const signature = String(config.roam)
+  if (signature === lastInteractionsSignature) return
+  lastInteractionsSignature = signature
   map.setStatus({
     dragEnable: config.roam,
     zoomEnable: config.roam,
@@ -398,12 +538,24 @@ function applyInteractions(config: ResolvedMapVisualOptions): void {
 }
 
 function applyView(config: ResolvedMapVisualOptions): void {
-  if (!map) return
-  map.setPitch(config.view3D ? config.pitch : 0)
-  map.setRotation(config.view3D ? config.rotation : 0)
+  if (!map || !config.view3D) return
+  if (config.pitch !== lastPitch) {
+    lastPitch = config.pitch
+    map.setPitch(config.pitch)
+  }
+  if (config.rotation !== lastRotation) {
+    lastRotation = config.rotation
+    map.setRotation(config.rotation)
+  }
 }
 
 function destroyMap(): void {
+  if (renderFrame) cancelAnimationFrame(renderFrame)
+  renderFrame = 0
+  lastOverlaySignature = ''
+  lastInteractionsSignature = ''
+  lastZoomScale = 1
+  pendingFitView = false
   resizeObserver?.disconnect()
   resizeObserver = null
   clearMarkerOverlays()
@@ -412,6 +564,7 @@ function destroyMap(): void {
   map = null
   amap = null
   currentGeoJson = null
+  currentRegion = ''
   maskPolygons = null
   started = false
   loading.value = true
@@ -435,22 +588,24 @@ async function initMap(): Promise<void> {
 
   const config = visual.value
   try {
-    amap = (await loadAmap({ key, version: '2.0' })) as AmapNamespace
+    amap = await loadAmapSdk(key)
     if (token !== initToken || destroyed || !containerRef.value) return
 
     map = new amap.Map(containerRef.value, {
-      viewMode: '3D',
+      viewMode: config.view3D ? '3D' : '2D',
       zoom: 4,
       center: [104.2, 35.8],
       pitch: config.view3D ? config.pitch : 0,
       rotation: config.view3D ? config.rotation : 0,
       mapStyle: getMapStyle(config.mapStyle).amapStyle,
-      resizeEnable: true,
+      // 由 ResizeObserver 显式触发 resize，关闭高德内置尺寸轮询以降低拖动时的主线程开销
+      resizeEnable: false,
       doubleClickZoom: true,
       zooms: [2, 18],
     })
     lastStyle = config.mapStyle
     lastRegion = config.region
+    lastView3D = config.view3D
     lastPitch = config.view3D ? config.pitch : 0
     lastRotation = config.view3D ? config.rotation : 0
 
@@ -484,22 +639,22 @@ function applyOptions(): void {
     return
   }
   const config = visual.value
+  // 高德 viewMode 创建后不可切换，3D 视角变更时重建实例
+  if (config.view3D !== lastView3D) {
+    void initMap()
+    return
+  }
   if (config.mapStyle !== lastStyle) {
     lastStyle = config.mapStyle
     applyStyle(config.mapStyle)
   }
   applyInteractions(config)
   applyView(config)
-  renderRegion()
+  scheduleRenderRegion()
 
   if (config.region !== lastRegion) {
     lastRegion = config.region
     void applyRegion(config.region)
-  }
-
-  if (config.pitch !== lastPitch || config.rotation !== lastRotation) {
-    lastPitch = config.view3D ? config.pitch : 0
-    lastRotation = config.view3D ? config.rotation : 0
   }
 }
 
@@ -539,7 +694,13 @@ watch(
 </script>
 
 <template>
-  <div class="preset-amap">
+  <div
+    class="preset-amap"
+    :style="{
+      '--map-backdrop': backdropColor,
+      '--map-backdrop-opacity': backdropOpacity,
+    }"
+  >
     <div ref="containerRef" class="map-canvas"></div>
     <div v-if="loading && !loadError" class="map-mask">地图加载中…</div>
     <div v-else-if="loadError" class="map-mask is-error">{{ loadError }}</div>
@@ -547,13 +708,28 @@ watch(
 </template>
 
 <style scoped>
+/* 缩放画布内按实际显示尺寸渲染地图，抵消外层 scale，避免拖动位移失真与高分辨率重绘卡顿 */
 .preset-amap {
   position: relative;
-  width: 100%;
-  height: 100%;
+  width: calc(100% * var(--map-render-scale, 1));
+  height: calc(100% * var(--map-render-scale, 1));
+  transform: scale(var(--map-render-inverse-scale, 1));
+  transform-origin: top left;
   min-height: 0;
   overflow: hidden;
   border-radius: 8px;
+  /* 按遮罩颜色与透明度混合，透出大屏底色，与遮罩绘制后的效果一致 */
+  background: color-mix(
+    in srgb,
+    var(--map-backdrop) calc(var(--map-backdrop-opacity) * 100%),
+    transparent
+  );
+}
+
+/* 高德容器默认白底，改为透明以免叠加遮罩色或露出白色 */
+.preset-amap :deep(.amap-container),
+.preset-amap :deep(.amap-maps) {
+  background: transparent;
 }
 
 .preset-amap::after {
@@ -580,7 +756,6 @@ watch(
   font-size: 12px;
   text-align: center;
   pointer-events: none;
-  background: rgb(8 18 32 / 45%);
 }
 
 .map-mask.is-error {

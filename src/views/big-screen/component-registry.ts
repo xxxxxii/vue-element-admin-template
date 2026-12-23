@@ -1,11 +1,10 @@
-import { shallowRef, type Component } from 'vue'
+import { defineAsyncComponent, shallowRef, type Component } from 'vue'
 import ChartLine from './presets/ChartLine.vue'
 import ChartBar from './presets/ChartBar.vue'
 import ChartPie from './presets/ChartPie.vue'
 import DataTable from './presets/DataTable.vue'
 import TextBlock from './presets/TextBlock.vue'
 import ImageBlock from './presets/ImageBlock.vue'
-import MapChart from './presets/MapChart.vue'
 import { registerCustomComponentOptions, type ComponentOption } from './component-options'
 import type { ScreenComponent } from './types'
 
@@ -43,7 +42,8 @@ const presetComponentMap: Record<string, Component> = {
   table: DataTable,
   text: TextBlock,
   image: ImageBlock,
-  'map-chart': MapChart,
+  // 地图依赖高德 SDK、polygon-clipping 与行政区 GeoJSON，按需加载避免拖慢配置页首屏
+  'map-chart': defineAsyncComponent(() => import('./presets/MapChart.vue')),
 }
 
 const customComponentMap = shallowRef<Record<string, Component>>({})
